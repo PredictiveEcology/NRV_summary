@@ -1695,7 +1695,6 @@ makeAnimation <- function(sim) {
   saName <- P(sim)$.studyAreaName
   if (is.null(saName) || is.na(saName)) saName <- ""
   saPrefix <- if (nzchar(saName)) paste0(saName, " — ") else ""
-  safe <- function(s) gsub("[/\\]", "-", s) ## filename-safe subregion / species
   ccFor <- function(poly, sp, met) {
     if (is.null(cc)) {
       NULL
@@ -1743,7 +1742,7 @@ makeAnimation <- function(sim) {
         tasks[[length(tasks) + 1L]] <- list(
           plotter = "leading", df = d, cc = ccFor(poly, sp, "leadingProp"),
           ageClasses = ageClasses, title = paste0(saPrefix, poly, " ", sp), caption = cap,
-          file = file.path(dBox, paste0(safe(poly), " ", safe(sp), ".png")),
+          file = file.path(dBox, paste0(.safeName(poly), " ", .safeName(sp), ".png")),
           width = 8, height = 6
         )
       }
@@ -1770,7 +1769,7 @@ makeAnimation <- function(sim) {
           ageClasses = ageClasses,
           xlab = paste("Number of patches greater than", sz, "ha"),
           title = paste0(saPrefix, poly, " ", sp, " (>=", sz, " ha)"),
-          file = file.path(dSz, paste0(safe(poly), " ", safe(sp), ".png")),
+          file = file.path(dSz, paste0(.safeName(poly), " ", .safeName(sp), ".png")),
           width = 9, height = 7
         )
       }
@@ -1788,7 +1787,6 @@ makeAnimation <- function(sim) {
 ## replicate-year gets no figure.
 .leadingShareFigTasks <- function(raw, cc, ageClasses, dir, titlePrefix, areaHa) {
   share <- raw[raw$metric == "leadingShare", , drop = FALSE]
-  safe <- function(s) gsub("[/\\]", "-", s) ## filename-safe subregion
   tasks <- list()
   for (poly in unique(share$poly)) {
     d <- share[share$poly == poly & share$metric.1 != "All species", , drop = FALSE]
@@ -1815,7 +1813,7 @@ makeAnimation <- function(sim) {
       plotter = "leadingShare", df = d, cc = ccP, ageClasses = ageClasses,
       species_labels = stats::setNames(.vegTypeLabels(sp), sp),
       title = paste0(titlePrefix, poly), caption = cap,
-      file = file.path(dir, paste0(safe(poly), " share of forest.png")),
+      file = file.path(dir, paste0(.safeName(poly), " share of forest.png")),
       width = 11, height = max(4, 2 + 0.5 * length(sp))
     )
   }
@@ -2001,7 +1999,6 @@ makeAnimation <- function(sim) {
       reps$class <- classLabels(reps$class)
     }
   }
-  safe <- function(s) gsub("[/\\]", "-", s) ## filename-safe metric / subregion
   ## `nrvPeriod` (the NRV years, .nrvPeriod(sim)) is shaded on every envelope; see .addNrvShading()
   task <- function(sub, ccSub, type, facet, title, page, lay, file) {
     lev <- .levelOf(sub)
@@ -2036,7 +2033,7 @@ makeAnimation <- function(sim) {
           tasks[[length(tasks) + 1L]] <- task(
             sub, .ccFor(cc, met, poly), type, facet,
             title = paste0(poly, " — ", met), page = NULL, lay = lay,
-            file = file.path(d, paste0(safe(poly), " ", safe(met), "_", type, ".png"))
+            file = file.path(d, paste0(.safeName(poly), " ", .safeName(met), "_", type, ".png"))
           )
         }
       }
@@ -2059,7 +2056,7 @@ makeAnimation <- function(sim) {
         tasks[[length(tasks) + 1L]] <- task(
           sub, .ccFor(cc, met), type, facet,
           title = .pageTitle(paste0(titlePrefix, met), pg, nPages), page = pg, lay = lay,
-          file = file.path(d, paste0(safe(met), "_", type, "_p", pg, ".png"))
+          file = file.path(d, paste0(.safeName(met), "_", type, "_p", pg, ".png"))
         )
       }
     }
@@ -2100,7 +2097,6 @@ makeAnimation <- function(sim) {
     }
   }
   d <- .ppFigDir(sim, kind, p, subdir)
-  safe <- function(s) gsub("[/\\]", "-", s) ## filename-safe metric
   tasks <- list()
   for (met in unique(reps$metric)) {
     sub <- reps[reps$metric == met, , drop = FALSE]
@@ -2120,7 +2116,7 @@ makeAnimation <- function(sim) {
           title = .pageTitle(paste0(titlePrefix, met), pg, nPages),
           caption = .figCaption(type, sub, cc = ccMet, perPatch = identical(lev, "patch"),
                                 width = lay$width),
-          file = file.path(d, paste0(safe(met), "_", type, "_p", pg, ".png")),
+          file = file.path(d, paste0(.safeName(met), "_", type, "_p", pg, ".png")),
           width = lay$width, height = lay$height
         )
       }
@@ -3438,6 +3434,7 @@ regionMetrics <- function(sim) {
             paste(unique(vapply(ps, `[[`, "", "elf")), collapse = ", "))
     stand <- lapply(ps, function(p) .readStandPart(p$dir))
     comb <- .combineStandParts(stand)
+    comb$cc$time <- min(comb$series$time) ## where the figures draw the current condition, as in standMetrics()
     .standZoneOutputs(sim, comb$series, comb$cc, layer, u, FALSE, .recentWindow(sim), comb$weights)
     lm[[u]] <- .combineLandscapeParts(
       Map(function(p, s) list(lm = if (!is.na(p$lm)) {
