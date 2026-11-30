@@ -124,8 +124,8 @@ defineModule(sim, list(
                     paste("(mode = 'region') the report folders of the ELFs to combine: each has",
                           "`postprocess/csv/st/<regionLayer>/<unit>/` from a 'multi' run with the `st` event (the",
                           "`nrvreport` outputs). Their reporting areas must not overlap. Their runs must pair: replicate i",
-                          "of each used the same climate years, and all used the same age classes, summary times,",
-                          "`sofIndicators` and `recentFireYears` as set here. The stand tables must have `units.csv`",
+                          "of each used the same climate years, and all used the summary times, `sofIndicators` and",
+                          "`recentFireYears` set here. When their age-class cutoffs differ, `age_*` and `bigOld` are left out. The stand tables must have `units.csv`",
                           "(module versions from the regional NRV on); older reports need a rerun.")),
     defineParameter("regionLayer", "character", NA_character_, NA, NA,
                     paste("(mode = 'region') the reporting layer whose units are combined across `regionFolders`,",
@@ -3331,18 +3331,25 @@ standMetrics <- function(sim) {
   parts
 }
 
-## Stop when the reports used different age-class cutoffs (DONE.txt of the nrvreport, when it has them): the age
-## classes would then not be the same classes.
+## Whether the reports used one set of age-class cutoffs (the ageClassCutOffs line of each DONE.txt of the nrvreport;
+## a report without one is not counted). When they differ (northern ELFs use 80% of the default), the age classes are
+## not the same classes: say so, naming each report's cutoffs and the metrics .regionDropMetrics() leaves out.
 .regionCheckCutOffs <- function(folders) {
-  cut <- unique(unlist(lapply(file.path(folders, "DONE.txt"), function(f) {
-    if (file.exists(f)) grep("^ageClassCutOffs", readLines(f), value = TRUE)
-  })))
-  if (length(cut) > 1L) {
-    stop("The ELF reports used different age-class cutoffs (", paste(cut, collapse = "; "), "); ",
-         "their age classes cannot be combined. Combine the ELFs of one set of cutoffs.", call. = FALSE)
+  cut <- vapply(file.path(folders, "DONE.txt"), function(f) {
+    l <- if (file.exists(f)) grep("^ageClassCutOffs", readLines(f), value = TRUE) else character(0)
+    if (length(l)) sub("^ageClassCutOffs\\s*", "", l[1L]) else NA_character_
+  }, character(1))
+  same <- length(unique(stats::na.omit(cut))) <= 1L
+  if (!same) {
+    message("NRV_summary region: the ELF reports use different age-class cutoffs (",
+            paste0(basename(folders), ": ", cut, collapse = "; "), "); the metrics that depend on them are left out: ",
+            "age_<class> and bigOld. Everything else is combined.")
   }
-  invisible(folders)
+  same
 }
+
+## The metrics that depend on the age-class cutoffs: the age classes, and bigOld (the oldest class's lower cutoff)
+.cutoffMetrics <- function(metric) grepl("^age_", metric) | metric == "bigOld"
 
 ## Combine the pieces `parts` (.readStandPart()) of one unit, or of several units as the whole layer, into one: for
 ## each rep and time (and the current condition), each metric by its .standWeightKind(). Only the reps and times all
@@ -3422,7 +3429,7 @@ regionMetrics <- function(sim) {
   layer <- P(sim)$regionLayer
   folders <- P(sim)$regionFolders
   if (anyNA(layer) || anyNA(folders)) stop("mode = 'region' needs `regionLayer` and `regionFolders`", call. = FALSE)
-  .regionCheckCutOffs(folders)
+  sameCutOffs <- .regionCheckCutOffs(folders)
   parts <- .regionParts(folders, layer, P(sim)$regionUnits)
   if (!length(parts)) stop("No stand tables of layer '", layer, "' in the report folders", call. = FALSE)
   unitOf <- vapply(parts, `[[`, "", "unit")
@@ -3433,6 +3440,13 @@ regionMetrics <- function(sim) {
     message("NRV_summary region: ", layer, " ", u, " from ", length(ps), " piece(s) of ",
             paste(unique(vapply(ps, `[[`, "", "elf")), collapse = ", "))
     stand <- lapply(ps, function(p) .readStandPart(p$dir))
+    if (!sameCutOffs) {
+      stand <- lapply(stand, function(p) {
+        p$series <- p$series[!.cutoffMetrics(p$series$metric), ]
+        p$cc <- p$cc[!.cutoffMetrics(p$cc$metric), ]
+        p
+      })
+    }
     comb <- .combineStandParts(stand)
     comb$cc$time <- min(comb$series$time) ## where the figures draw the current condition, as in standMetrics()
     .standZoneOutputs(sim, comb$series, comb$cc, layer, u, FALSE, .recentWindow(sim), comb$weights)

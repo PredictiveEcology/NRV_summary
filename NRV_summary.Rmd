@@ -133,8 +133,9 @@ share. Each ELF's `mode = "multi"` run reports its own piece of each unit. `mode
 report folders (`regionFolders`, each with `postprocess/csv/st/<regionLayer>/<unit>/`) into one table and one set of
 figures per unit (`regionUnits`, default all found) and one for the whole layer, written to
 `postprocess/csv/st/<regionLayer>/<unit>/` and `.../<regionLayer>/` as for a unit of one ELF. The ELFs' reporting areas do not
-overlap. Replicate i of every ELF used the same climate years, so replicate i is combined with replicate i. A pair of
-ELFs used here must share age classes (checked from `DONE.txt`), summary times, `sofIndicators` and `recentFireYears`.
+overlap. Replicate i of every ELF used the same climate years, so replicate i is combined with replicate i. The
+ELFs used here must share summary times, `sofIndicators` and `recentFireYears`. If their age-class cutoffs differ (checked from
+`DONE.txt`; northern ELFs use 80% of the default), `age_*` and `bigOld` are left out, with a message, and the rest is combined.
 
 Each metric combines by what it is a share of: `age_*`, `lead_*` and `bigOld` (shares of the forested area) by the pieces'
 forested area; `forested`, `youngRecent` and `burnedRecent` (shares of the unit area) by their unit area;

@@ -184,10 +184,21 @@ test_that("regionUnits picks the units; a unit that fills a whole ELF is read fr
   expect_setequal(list.files(file.path(pp2, "csv", "st", "L")), c("u1", "L"))
 })
 
-test_that("report folders with different age-class cutoffs are not combined", {
+test_that("different age-class cutoffs: the age metrics are left out, the rest combined, and it says so", {
+  withr::local_package("SpaDES.core")
   root <- withr::local_tempdir()
+  unitA$v[["bigOld"]] <- 5; unitB$v[["bigOld"]] <- 6
   fA <- writePart(root, "A", list(u1 = unitA), cutoffs = "0,40,80,120")
   fB <- writePart(root, "B", list(u1 = unitB), cutoffs = "0,32,64,96")
-  expect_error(.regionCheckCutOffs(c(fA, fB)), "age-class")
-  expect_no_error(.regionCheckCutOffs(c(fA, writePart(root, "C", list(u1 = unitB), cutoffs = "0,40,80,120"))))
+  expect_message(same <- .regionCheckCutOffs(c(fA, fB)), "A: 0,40,80,120; B: 0,32,64,96")
+  expect_false(same)
+  expect_message(pp <- runRegion(c(fA, fB)), "different age-class cutoffs")
+  s <- utils::read.csv(file.path(pp, "csv", "st", "L", "u1", "st.csv"))
+  expect_false(any(grepl("^age_|^bigOld$", s$metric)))
+  expect_true("lead_Conifer" %in% s$metric)
+  expect_equal(s$value[s$metric == "biomassTg" & s$rep == 1 & s$time == 0], 40)
+  ## equal cutoffs: nothing is left out, no message
+  fC <- writePart(root, "C", list(u1 = unitB), cutoffs = "0,40,80,120")
+  expect_no_message(same <- .regionCheckCutOffs(c(fA, fC)))
+  expect_true(same)
 })
