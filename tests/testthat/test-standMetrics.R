@@ -284,6 +284,11 @@ test_that("the stand-level event reports the reporting area and each unit of eac
   ## simulated year 100: the burned top row
   s <- read("Protected", "Protected", "st.csv")
   expect_equal(unique(s$value[s$metric == "burnedRecent"]), 100 * 2 / 8)
+  ## units.csv: the unit's area and forested area, for combining its pieces across ELFs (mode = "region")
+  w <- read("Protected", "Protected", "units.csv")
+  expect_equal(w$unitHa, rep(8 * 6.25, nrow(w)))
+  expect_equal(w$forestedHa[w$rep == "CC"], 8 * 6.25) ## every pixel has a cohort and an age
+  expect_equal(read("ELF", "units.csv")$unitHa[1], 16 * 6.25)
   ## the layer that is the reporting area itself is not reported again
   expect_false(dir.exists(file.path(csv, "ELFlayer")))
   ## the comparisons carry the indicator labels

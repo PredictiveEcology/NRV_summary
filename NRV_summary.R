@@ -79,7 +79,9 @@ defineModule(sim, list(
                                  "`2L` for deciduous > conifer. See `LandR::vegTypeMapGenerator`.")),
     defineParameter("mode", "character", "single", NA, NA,
                     paste("use 'single' to run part of a simulation;",
-                          "use 'multi' to run as part of postprocessing multiple runs.")),
+                          "use 'multi' to run as part of postprocessing multiple runs;",
+                          "use 'region' to combine the stand-level tables that 'multi' runs of several ELFs wrote",
+                          "for the units of one reporting layer into one NRV per unit (see `regionFolders`).")),
     defineParameter("recordAnnualSeries", "logical", TRUE, NA, NA,
                     paste("(mode = 'single') record a few landscape scalars every year (proportion young and old,",
                           "mean stand age, total biomass, proportion by leading species) in",
@@ -118,6 +120,20 @@ defineModule(sim, list(
                           "(`burnedRecent`) and of stand age (`youngRecent`).")),
     defineParameter("reps", "integer", 1L:10L, 1L, NA_integer_,
                     paste("number of replicates/runs per study area.")),
+    defineParameter("regionFolders", "character", NA_character_, NA, NA,
+                    paste("(mode = 'region') the report folders of the ELFs to combine: each has",
+                          "`postprocess/csv/st/<regionLayer>/<unit>/` from a 'multi' run with the `st` event (the",
+                          "`nrvreport` outputs). Their reporting areas must not overlap. Their runs must pair: replicate i",
+                          "of each used the same climate years, and all used the same age classes, summary times,",
+                          "`sofIndicators` and `recentFireYears` as set here. The stand tables must have `units.csv`",
+                          "(module versions from the regional NRV on); older reports need a rerun.")),
+    defineParameter("regionLayer", "character", NA_character_, NA, NA,
+                    paste("(mode = 'region') the reporting layer whose units are combined across `regionFolders`,",
+                          "e.g. `\"ONBoreal\"`. Written to `csv/st/<regionLayer>/<unit>/`, and to",
+                          "`csv/st/<regionLayer>/<regionLayer>/` for the whole layer (all its units combined).")),
+    defineParameter("regionUnits", "character", NA_character_, NA, NA,
+                    paste("(mode = 'region') the units of `regionLayer` to combine; `NA` (the default) is every unit",
+                          "found in `regionFolders`. The whole-layer unit combines the units chosen.")),
     defineParameter("sieveThresh", "integer", 1L, NA_integer_, NA_integer_,
                     paste("threshold patch size (number of pixels) to use with `terra::sieve`",
                           "when creating seral stage maps")),
@@ -337,6 +353,10 @@ doEvent.NRV_summary = function(sim, eventTime, eventType) {
           mod$annualSeries <- list()
           sim <- scheduleEvent(sim, start(sim), "NRV_summary", "annual_series", .last())
         }
+      } else if (P(sim)$mode == "region") {
+        mod$ppFiles <- character(0) ## see .registerPostprocessOutputs()
+        sim <- scheduleEvent(sim, end(sim), "NRV_summary", "postprocess_region", .last())
+        sim <- scheduleEvent(sim, end(sim), "NRV_summary", "postprocess", .last())
       } else if (P(sim)$mode == "multi") {
         stopifnot(!is.null(sim$reportingPolygons))
 
@@ -443,6 +463,9 @@ doEvent.NRV_summary = function(sim, eventTime, eventType) {
     },
     postprocess_st = {
       sim <- standMetrics(sim)
+    },
+    postprocess_region = {
+      sim <- regionMetrics(sim)
     },
     postprocess_stability = {
       sim <- stabilityCheck(sim)
@@ -3079,7 +3102,7 @@ standMetrics <- function(sim) {
     .bigTreedThreshold(cc0$sam[saCells], cc0$pgm[saCells], cc0$cd, max(P(sim)$ageClassCutOffs), P(sim)$bigTreedQuantile)
   } else NA_real_
   fy <- P(sim)$recentFireYears
-  nRecent <- if (sof) as.integer(diff(fy)) + 1L else NA_integer_
+  nRecent <- .recentWindow(sim)
   ## burned within the window: simulated, from the time since fire; current, from the NBAC fires of `recentFireYears`
   useFire <- sof && all(file.exists(c(cc$tsf, snaps$tsf)))
   if (sof && !useFire) {
@@ -3115,9 +3138,27 @@ standMetrics <- function(sim) {
   for (z in zones) {
     isSA <- identical(z$layer, sa) && identical(z$poly, sa)
     in_z <- function(d) d[d$layer == z$layer & d$poly == z$poly, c("rep", "time", "metric", "value"), drop = FALSE]
-    .standZoneOutputs(sim, in_z(series), in_z(ccRows), z$layer, z$poly, isSA, nRecent)
+    .standZoneOutputs(sim, in_z(series), in_z(ccRows), z$layer, z$poly, isSA, nRecent,
+                      .unitWeights(in_z(series), in_z(ccRows), length(z$cells) * pixelHa))
   }
   invisible(sim)
+}
+
+## A unit name as a file or folder name
+.safeName <- function(x) gsub("[/\\]", "-", x)
+
+## The weights that combine a unit's stand tables with those of the same unit in other ELFs (mode = "region"): per rep
+## and time (rep "CC", time NA: the current condition), the unit's area and its forested area in ha. `series` and
+## `cc` have rep, time, metric, value; `forested` is the % of the unit area.
+.unitWeights <- function(series, cc, unitHa) {
+  f <- rbind(series[series$metric == "forested", c("rep", "time", "value")],
+             data.frame(rep = "CC", time = NA_real_, value = cc$value[cc$metric == "forested"]))
+  data.frame(rep = f$rep, time = f$time, unitHa = unitHa, forestedHa = unitHa * f$value / 100)
+}
+
+## The number of years of the recent-disturbance measures (`youngRecent`, `burnedRecent`), NA without `sofIndicators`
+.recentWindow <- function(sim) {
+  if (isTRUE(P(sim)$sofIndicators)) as.integer(diff(P(sim)$recentFireYears)) + 1L else NA_integer_
 }
 
 ## The units the stand-level measures are reported for: the reporting area itself (layer and unit
@@ -3162,8 +3203,9 @@ standMetrics <- function(sim) {
 ## (the current condition, same columns). The reporting area (`isSA`) writes csv/st/<sa>/ and figures/st/<sa>/,
 ## with the leading-type figures, and is the unit of the figure of every group and of the stability check;
 ## a unit of a reporting layer writes csv/st/<layer>/<unit>/ and figures/st/<layer>/<unit>/.
-.standZoneOutputs <- function(sim, series, cc, layer, poly, isSA, recentYears) {
-  sub <- if (isSA) character(0) else gsub("[/\\]", "-", poly) ## filename-safe unit
+## `weights` (.unitWeights()) is written beside them as units.csv: what mode = "region" needs to combine units across ELFs.
+.standZoneOutputs <- function(sim, series, cc, layer, poly, isSA, recentYears, weights) {
+  sub <- if (isSA) character(0) else .safeName(poly)
   title <- if (isSA) poly else paste(layer, poly, sep = ": ")
   label <- function(m) .standLabel(m, sim$sppEquiv, P(sim)$sppEquivCol, recentYears)
   series <- .fillAbsentMetrics(series, cc$metric)
@@ -3185,10 +3227,11 @@ standMetrics <- function(sim) {
   }
 
   d <- do.call(.ppCsvDir, c(list(sim, "st", layer), as.list(sub)))
-  fs <- file.path(d, c("st.csv", "st_CC.csv", "st_nrvComparison.csv"))
+  fs <- file.path(d, c("st.csv", "st_CC.csv", "st_nrvComparison.csv", "units.csv"))
   utils::write.csv(series[names(series) != "class"], fs[1], row.names = FALSE)
   utils::write.csv(cc[, c("metric", "label", "value")], fs[2], row.names = FALSE)
   utils::write.csv(cmp, fs[3], row.names = FALSE)
+  utils::write.csv(weights, fs[4], row.names = FALSE)
   mod$ppFiles <- c(mod$ppFiles, fs)
 
   ## figures: age classes (and the big-treed old forest), recent disturbance, leading types (those leading at
@@ -3234,6 +3277,176 @@ standMetrics <- function(sim) {
     types = P(sim)$.plots, ggsaveArgs = list(width = 12, height = 10, units = "in")
   )
   invisible()
+}
+
+## One NRV for a region (mode = "region") --------------------------------------------------------------------------
+## A region is a reporting layer's units seen across several ELFs, e.g. the Ontario boreal ecoregions, which several ELFs
+## share. Each ELF's 'multi' run reported its own piece of each unit; the pieces are combined here, replicate i with
+## replicate i (every ELF's replicate i used the same climate years), into one table per unit and one for the whole
+## layer. The ELFs' reporting areas do not overlap, so each pixel is in one piece. `fireSenseUtils::mosaicELFs()`
+## (a distance-weighted mean of overlapping footprints) is right for burn probability, not for these shares of a
+## partition, and is not used.
+
+## What a stand-level metric is a share or total of, hence what weights it when pieces combine: a total is summed; the
+## share of the unit area (forested, youngRecent, burnedRecent) is weighted by the piece's area; a species' share of
+## the biomass by the piece's biomass (biomassTg); every other (age_, lead_, bigOld) is a share of the forested area.
+.standWeightKind <- function(metric) {
+  ifelse(metric == "biomassTg", "sum",
+  ifelse(metric %in% c("forested", "youngRecent", "burnedRecent"), "unitHa",
+  ifelse(.isBiomass(metric), "biomassTg", "forestedHa")))
+}
+
+## Landscape metrics that are per hectare of the unit, and so combine by the pieces' areas (edge length / area)
+.areaDensityMetrics <- "forest_ed"
+
+## One piece of a unit: its stand tables in `dir` (csv/st/<layer>/<unit>/ of one ELF's report). As a list: `series`
+## (rep, time, metric, value), `cc` (metric, value), `weights` (.unitWeights()) and `unitHa`.
+.readStandPart <- function(dir) {
+  f <- function(x) file.path(dir, x)
+  if (!file.exists(f("units.csv"))) {
+    stop("No units.csv in ", dir, ": this report was made before the stand tables stored their areas. ",
+         "Rerun its nrvreport (NRV_summary >= the regional NRV) before combining it.", call. = FALSE)
+  }
+  w <- utils::read.csv(f("units.csv"), colClasses = c(rep = "character"))
+  list(series = utils::read.csv(f("st.csv"))[c("rep", "time", "metric", "value")],
+       cc = utils::read.csv(f("st_CC.csv"))[c("metric", "value")], weights = w, unitHa = w$unitHa[w$rep == "CC"])
+}
+
+## The pieces of the units of `layer` in the ELF report folders `folders`: a list of `unit`, `elf`, `dir` (its stand
+## tables) and `lm` (its landscape-metric comparison file, or NA). A unit that fills a whole ELF has no folder of its
+## own (.standZones() leaves it out): its stand tables are the ELF's, csv/st/<ELF>/, and the layer's
+## lm_nrvComparison.csv names it. `units` (NA: all) are the units wanted.
+.regionParts <- function(folders, layer, units = NA_character_) {
+  parts <- list()
+  for (f in folders) {
+    csv <- file.path(f, "postprocess", "csv")
+    lmFile <- file.path(csv, "lm", layer, "lm_nrvComparison.csv")
+    lmFile <- if (file.exists(lmFile)) lmFile else NA_character_
+    own <- basename(list.dirs(file.path(csv, "st", layer), recursive = FALSE))
+    whole <- if (!is.na(lmFile)) setdiff(.safeName(utils::read.csv(lmFile)$poly), own) else character(0)
+    dirs <- c(stats::setNames(file.path(csv, "st", layer, own), own),
+              stats::setNames(rep(file.path(csv, "st", basename(f)), length(whole)), whole))
+    for (u in names(dirs)) {
+      if (is.na(units[1L]) || u %in% units) {
+        parts[[length(parts) + 1L]] <- list(unit = u, elf = basename(f), dir = dirs[[u]], lm = lmFile)
+      }
+    }
+  }
+  parts
+}
+
+## Stop when the reports used different age-class cutoffs (DONE.txt of the nrvreport, when it has them): the age
+## classes would then not be the same classes.
+.regionCheckCutOffs <- function(folders) {
+  cut <- unique(unlist(lapply(file.path(folders, "DONE.txt"), function(f) {
+    if (file.exists(f)) grep("^ageClassCutOffs", readLines(f), value = TRUE)
+  })))
+  if (length(cut) > 1L) {
+    stop("The ELF reports used different age-class cutoffs (", paste(cut, collapse = "; "), "); ",
+         "their age classes cannot be combined. Combine the ELFs of one set of cutoffs.", call. = FALSE)
+  }
+  invisible(folders)
+}
+
+## Combine the pieces `parts` (.readStandPart()) of one unit, or of several units as the whole layer, into one: for
+## each rep and time (and the current condition), each metric by its .standWeightKind(). Only the reps and times all
+## pieces have are combined. A type that leads nowhere in a piece is absent there and counts 0; a species' share of
+## the biomass is kept only when every piece has it (each ELF keeps its own top species, so a missing one is unknown).
+## Returns the combined `series`, `cc` and `weights` (rep, time, metric, value; .unitWeights()), as a piece.
+.combineStandParts <- function(parts) {
+  long <- do.call(rbind, lapply(seq_along(parts), function(i) {
+    p <- parts[[i]]
+    d <- rbind(data.frame(p$series, isCC = FALSE),
+               data.frame(rep = "CC", time = NA_real_, metric = p$cc$metric, value = p$cc$value, isCC = TRUE))
+    d$part <- i
+    d$key <- paste(d$rep, d$time)
+    w <- p$weights[match(d$key, paste(p$weights$rep, p$weights$time)), ]
+    d$unitHa <- w$unitHa
+    d$forestedHa <- w$forestedHa
+    bio <- d[d$metric == "biomassTg", ]
+    d$biomassTg <- bio$value[match(d$key, bio$key)]
+    d
+  }))
+  n <- length(parts)
+  common <- function(x, by) names(which(rowSums(table(x, by) > 0) == n))
+  keys <- common(long$key, long$part)
+  if (!length(keys)) stop("The pieces have no rep and time in common", call. = FALSE)
+  bio <- unique(long$metric[.isBiomass(long$metric)])
+  keepBio <- intersect(bio, common(long$metric[.isBiomass(long$metric)], long$part[.isBiomass(long$metric)]))
+  if (length(setdiff(bio, keepBio))) {
+    message("NRV_summary region: species shares not in every piece are left out: ", paste(setdiff(bio, keepBio), collapse = ", "))
+  }
+  long <- long[long$key %in% keys & (!.isBiomass(long$metric) | long$metric %in% keepBio), ]
+
+  pieces <- unique(long[c("part", "key", "unitHa", "forestedHa", "biomassTg")])
+  den <- rowsum(pieces[c("unitHa", "forestedHa", "biomassTg")], pieces$key, na.rm = TRUE)
+  kind <- .standWeightKind(long$metric)
+  wt <- ifelse(kind == "sum", 1, ifelse(kind == "unitHa", long$unitHa, ifelse(kind == "forestedHa", long$forestedHa, long$biomassTg)))
+  id <- paste(long$key, long$metric, sep = "\r")
+  out <- long[!duplicated(id), c("rep", "time", "metric", "isCC", "key")]
+  out$value <- rowsum(long$value * wt, id)[paste(out$key, out$metric, sep = "\r"), 1L]
+  k <- .standWeightKind(out$metric)
+  d <- ifelse(k == "sum", 1, den[cbind(out$key, ifelse(k == "sum", "unitHa", k))])
+  out$value <- ifelse(d > 0, out$value / d, 0)
+
+  series <- out[!out$isCC, ]
+  series$rep <- as.integer(series$rep)
+  series <- series[order(series$rep, series$time, series$metric), c("rep", "time", "metric", "value")]
+  w <- out[!duplicated(out$key), c("rep", "time", "key")]
+  list(series = series, cc = out[out$isCC, c("rep", "time", "metric", "value")],
+       weights = data.frame(w[c("rep", "time")], unitHa = den[w$key, "unitHa"], forestedHa = den[w$key, "forestedHa"],
+                            row.names = NULL))
+}
+
+## The forest edge density (and any other `.areaDensityMetrics`) of one unit from its pieces, each a list of `lm` (its
+## rows of lm_nrvComparison.csv: poly, metric, lo, hi, mid, current) and `unitHa`: the mean of each of lo, hi, mid and
+## current weighted by the pieces' areas (edge length summed over area summed). Only the current condition and the
+## median are exact: the lo and hi of the pieces' replicates do not add (the lo of a sum is above the sum of the lo), so
+## they are approximate, and wider than the combined replicates'. Edges along ELF borders are in neither piece.
+## Returns `env` (one time, in `period`) and `cc` as .nrvComparison() takes them.
+.combineLandscapeParts <- function(parts, unit, period) {
+  m <- Reduce(intersect, lapply(parts, function(p) p$lm$metric))
+  m <- intersect(m, .areaDensityMetrics)
+  if (!length(m)) {
+    return(NULL)
+  }
+  w <- vapply(parts, function(p) p$unitHa, numeric(1))
+  mean_ <- function(col) vapply(m, function(x) {
+    stats::weighted.mean(vapply(parts, function(p) p$lm[[col]][p$lm$metric == x], numeric(1)), w)
+  }, numeric(1))
+  list(env = data.frame(poly = unit, metric = m, time = max(period), mean = mean_("mid"), min = mean_("lo"), max = mean_("hi")),
+       cc = data.frame(poly = unit, metric = m, mean = mean_("current")))
+}
+
+## mode = "region": the units of `regionLayer` in the ELF reports `regionFolders`, each combined across ELFs
+## (.combineStandParts()), with the tables and figures of a unit of one ELF (.standZoneOutputs()), under
+## <outputPath>/../postprocess/{csv,figures}/st/<regionLayer>/<unit>/, and the whole layer in <regionLayer>/<regionLayer>/.
+## The landscape metrics that combine by area (.areaDensityMetrics) go to csv/lm/<regionLayer>/lm_nrvComparison.csv.
+regionMetrics <- function(sim) {
+  layer <- P(sim)$regionLayer
+  folders <- P(sim)$regionFolders
+  if (anyNA(layer) || anyNA(folders)) stop("mode = 'region' needs `regionLayer` and `regionFolders`", call. = FALSE)
+  .regionCheckCutOffs(folders)
+  parts <- .regionParts(folders, layer, P(sim)$regionUnits)
+  if (!length(parts)) stop("No stand tables of layer '", layer, "' in the report folders", call. = FALSE)
+  unitOf <- vapply(parts, `[[`, "", "unit")
+  groups <- c(split(parts, factor(unitOf, unique(unitOf))), stats::setNames(list(parts), layer))
+  lm <- list()
+  for (u in names(groups)) {
+    ps <- groups[[u]]
+    message("NRV_summary region: ", layer, " ", u, " from ", length(ps), " piece(s) of ",
+            paste(unique(vapply(ps, `[[`, "", "elf")), collapse = ", "))
+    stand <- lapply(ps, function(p) .readStandPart(p$dir))
+    comb <- .combineStandParts(stand)
+    .standZoneOutputs(sim, comb$series, comb$cc, layer, u, FALSE, .recentWindow(sim), comb$weights)
+    lm[[u]] <- .combineLandscapeParts(
+      Map(function(p, s) list(lm = if (!is.na(p$lm)) {
+        d <- utils::read.csv(p$lm)
+        d[.safeName(d$poly) == p$unit, ]
+      }, unitHa = s$unitHa), ps, stand), u, .nrvPeriod(sim))
+  }
+  .writeNrvComparisonCSV(sim, do.call(rbind, lapply(lm, `[[`, "env")), do.call(rbind, lapply(lm, `[[`, "cc")), "lm", layer)
+  invisible(sim)
 }
 
 ## The national reporting layers asked for (`nationalReportingLayers`), from
