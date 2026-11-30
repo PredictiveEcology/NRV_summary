@@ -1,6 +1,6 @@
 ---
 title: "NRV_summary Manual"
-subtitle: "v.2.0.0.9047"
+subtitle: "v.2.0.0.9048"
 date: "Last updated: 2026-11-30"
 output:
   bookdown::html_document2:
@@ -220,7 +220,7 @@ Summary of user-visible parameters (Table \@ref(tab:moduleParams-NRV-summary)).
    <td style="text-align:left;"> single </td>
    <td style="text-align:left;"> NA </td>
    <td style="text-align:left;"> NA </td>
-   <td style="text-align:left;"> use 'single' to run part of a simulation; use 'multi' to run as part of postprocessing multiple runs. </td>
+   <td style="text-align:left;"> use 'single' to run part of a simulation; use 'multi' to run as part of postprocessing multiple runs; use 'region' to combine the stand-level tables that 'multi' runs of several ELFs wrote for the units of one reporting layer into one NRV per unit (see `regionFolders`). </td>
    <td style="text-align:left;"> TRUE </td>
   </tr>
   <tr>
@@ -275,6 +275,33 @@ Summary of user-visible parameters (Table \@ref(tab:moduleParams-NRV-summary)).
    <td style="text-align:left;"> 1 </td>
    <td style="text-align:left;"> NA </td>
    <td style="text-align:left;"> number of replicates/runs per study area. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> regionFolders </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (mode = 'region') the report folders of the ELFs to combine: each has `postprocess/csv/st/&lt;regionLayer&gt;/&lt;unit&gt;/` from a 'multi' run with the `st` event (the `nrvreport` outputs). Their reporting areas must not overlap. Their runs must pair: replicate i of each used the same climate years, and all used the summary times, `sofIndicators` and `recentFireYears` set here. When their age-class cutoffs differ, `age_ ` and `bigOld` are left out. The stand tables must have `units.csv` (module versions from the regional NRV on); older reports need a rerun. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> regionLayer </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (mode = 'region') the reporting layer whose units are combined across `regionFolders`, e.g. `"ONBoreal"`. Written to `csv/st/&lt;regionLayer&gt;/&lt;unit&gt;/`, and to `csv/st/&lt;regionLayer&gt;/&lt;regionLayer&gt;/` for the whole layer (all its units combined). </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> regionUnits </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (mode = 'region') the units of `regionLayer` to combine; `NA` (the default) is every unit found in `regionFolders`. The whole-layer unit combines the units chosen. </td>
    <td style="text-align:left;"> TRUE </td>
   </tr>
   <tr>
@@ -568,6 +595,25 @@ package), which needs no external tools. This deliberately avoids ImageMagick: t
 raising ImageMagick's `policy.xml` memory/disk limits (see
 [LandWeb #153](https://github.com/PredictiveEcology/LandWeb/issues/153)). With `gifski`
 **no such system configuration is required**.
+
+### One NRV for a region (`mode = "region"`)
+
+A region is the units of one reporting layer across several ELFs, e.g. the Ontario boreal ecoregions, which several ELFs
+share. Each ELF's `mode = "multi"` run reports its own piece of each unit. `mode = "region"` combines the pieces from the ELFs'
+report folders (`regionFolders`, each with `postprocess/csv/st/<regionLayer>/<unit>/`) into one table and one set of
+figures per unit (`regionUnits`, default all found) and one for the whole layer, written to
+`postprocess/csv/st/<regionLayer>/<unit>/` and `.../<regionLayer>/` as for a unit of one ELF. The ELFs' reporting areas do not
+overlap. Replicate i of every ELF used the same climate years, so replicate i is combined with replicate i. The
+ELFs used here must share summary times, `sofIndicators` and `recentFireYears`. If their age-class cutoffs differ (checked from
+`DONE.txt`; northern ELFs use 80% of the default), `age_*` and `bigOld` are left out, with a message, and the rest is combined.
+
+Each metric combines by what it is a share of: `age_*`, `lead_*` and `bigOld` (shares of the forested area) by the pieces'
+forested area; `forested`, `youngRecent` and `burnedRecent` (shares of the unit area) by their unit area;
+`biomass_<species>` (share of the biomass) by their biomass, and only for species every piece reports; `biomassTg` is summed.
+The areas come from `units.csv`, which the stand tables of each unit now write. Forest edge density (`forest_ed`) is
+combined, by unit area, from `lm_nrvComparison.csv`: the median and current condition are exact, the range ends are
+approximate. `fireSenseUtils::mosaicELFs()` is not used: it takes a distance-weighted mean of overlapping footprints, right for
+burn probability but not for shares of a partition.
 
 ### Plotting
 
