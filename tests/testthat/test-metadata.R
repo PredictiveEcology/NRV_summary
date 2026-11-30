@@ -25,6 +25,7 @@ test_that("inputs are the expected names and classes", {
       "LandTypeCC_reporting" = "SpatRaster",
       "pixelGroupMap"        = "SpatRaster",
       "reportingPolygons"    = "list",
+      "reportingWeights"     = "SpatRaster",
       "speciesLayers"        = "SpatRaster",
       "sppColorVect"         = "character",
       "sppColorVectReporting" = "character",

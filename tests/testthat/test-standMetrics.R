@@ -198,7 +198,8 @@ test_that("rows are labelled by the State of the Forest indicators they speak to
 ## `Protected` unit, `ELFlayer` the whole reporting area. Returns the run's output folder.
 ## `species`: the species of each pixel (default Pice_mar everywhere); `params`: more module parameters; `sppEquiv`.
 runStandFixture <- function(sofIndicators, standPolyNames, fetch, env = parent.frame(), species = rep("Pice_mar", 16),
-                            params = list(), sppEquiv = data.table::data.table(LandR = "Pice_mar", Type = "Conifer")) {
+                            params = list(), sppEquiv = data.table::data.table(LandR = "Pice_mar", Type = "Conifer"),
+                            objects = list()) {
   ## 4 x 4 pixels of 6.25 ha, one pixel group each; the left half is protected
   r0 <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 1000, ymin = 0, ymax = 1000, crs = "EPSG:3978")
   out <- withr::local_tempdir(.local_envir = env)
@@ -252,8 +253,8 @@ runStandFixture <- function(sofIndicators, standPolyNames, fetch, env = parent.f
            simTimes = c(0, 100), summaryPeriod = c(0L, 100L), nrvWindow = 0.5, sofIndicators = sofIndicators),
       params)),
     modules = moduleName, paths = utils::modifyList(testPaths, list(outputPath = file.path(out, "mainSim"))),
-    objects = list(reportingPolygons = list(ELFlayer = sq("ELFlayer"), Protected = sq("Protected")),
-                   studyAreaReporting = sar, sppEquiv = sppEquiv)
+    objects = c(list(reportingPolygons = list(ELFlayer = sq("ELFlayer"), Protected = sq("Protected")),
+                     studyAreaReporting = sar, sppEquiv = sppEquiv), objects)
   )
   sim <- fn(sim)
   out
@@ -441,4 +442,53 @@ test_that("one pixel-group lookup serves the biomass of a pixel and the share of
   expect_equal(.pixelB(c(3L, 7L, 9L, 3L), cd), c(40, 60, NA, 40))
   ## pixels: two of group 3 (A 20, B 60), one of group 7 (A 60): A 80, B 60 of 140; group 0 and NA are no forest
   expect_equal(.biomassShares(c(3L, 3L, 7L, 0L, NA), cd), c(A = 100 * 80 / 140, B = 100 * 60 / 140))
+})
+
+## `reportingWeights`: the stand-level measures of a unit of a layer are weighted, the reporting area's own are not.
+test_that("with reportingWeights a unit's area, shares and biomass are weighted sums; the reporting area is not", {
+  withr::local_package("SpaDES.core")
+  ## weights by row (the 4 x 4 fixture grid, row 1 on top): 0.2, 0.6, 1, 0.4 in every column
+  rw <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 1000, ymin = 0, ymax = 1000, crs = "EPSG:3978",
+                    vals = rep(c(0.2, 0.6, 1, 0.4), each = 4))
+  out <- runStandFixture(TRUE, c("ELFlayer", "Protected"), nbacTopLeft, objects = list(reportingWeights = rw))
+  csv <- file.path(out, "postprocess", "csv", "st")
+  read <- function(...) utils::read.csv(file.path(csv, ...))
+  cc <- function(d) setNames(d$value, d$metric)
+  ## the protected half: 2 pixels per row; its weighted area is 2 x (0.2 + 0.6 + 1 + 0.4) x 6.25 ha, not 8 x 6.25
+  w <- read("Protected", "Protected", "units.csv")
+  expect_equal(w$unitHa, rep(2 * 2.2 * 6.25, nrow(w)))
+  expect_equal(w$forestedHa[w$rep == "CC"], 2 * 2.2 * 6.25) ## every pixel is forested
+  ccP <- cc(read("Protected", "Protected", "st_CC.csv"))
+  expect_equal(ccP[["forested"]], 100)
+  expect_equal(ccP[["youngRecent"]], 100 * 2 * 0.6 / (2 * 2.2)) ## the age-10 row is row 2
+  ## B of the protected pixels by row: (100, 200), (50, 50), (50, 50), (500, 600) g/m2
+  expect_equal(ccP[["biomassTg"]], sum(c(100 + 200, 50 + 50, 50 + 50, 500 + 600) * c(0.2, 0.6, 1, 0.4)) * 6.25e-8)
+  ## the reporting area itself is as without weights
+  expect_equal(read("ELF", "units.csv")$unitHa[1], 16 * 6.25)
+  expect_equal(cc(read("ELF", "st_CC.csv"))[["youngRecent"]], 100 * 4 / 16)
+  ## the layer that is the whole reporting area is reported, weighted, because its tables differ from the area's
+  expect_equal(read("ELFlayer", "ELF", "units.csv")$unitHa[1], 4 * 2.2 * 6.25)
+})
+
+test_that("overlapping pieces whose weights add to 1 combine to the unit's own area and the weight-mixed shares", {
+  ## a unit of 10 pixels of 6.25 ha; ELF A sees pixels 1-6 and ELF B 5-10, so 5 and 6 are in both
+  wA <- c(1, 1, 1, 1, 0.7, 0.7); wB <- c(0.3, 0.3, 1, 1, 1, 1) ## 5, 6 : 0.7 + 0.3 = 1
+  piece <- function(age, w) {
+    n <- length(age)
+    r <- .standRow(age, rep("Conifer", n), seq_len(n), data.frame(pixelGroup = seq_len(n), B = 100), 6.25,
+                   c(0, 40, 80, 120), c("Young", "Immature", "Mature", "Old"), w = w)
+    s <- data.frame(rep = 1L, time = 0, metric = r$metric, value = r$value)
+    list(series = s, cc = r[c("metric", "value")], weights = .unitWeights(s, r, sum(w) * 6.25))
+  }
+  ## the ELFs see different stands on the shared pixels 5 and 6
+  ageA <- c(10, 10, 130, 130, 10, 10); ageB <- c(130, 130, 130, 130, 130, 130)
+  r <- .combineStandParts(list(piece(ageA, wA), piece(ageB, wB)))
+  ## the unit is 10 pixels, not the 12 the pieces add to
+  expect_equal(r$weights$unitHa[r$weights$rep == "CC"], 10 * 6.25)
+  v <- setNames(r$cc$value, r$cc$metric)
+  ## young: A's pixels 1, 2 (weight 1) and 5, 6 (0.7); old: A's 3, 4 (1) and all B's (0.3, 0.3, 1, 1, 1, 1)
+  expect_equal(v[["age_Young"]], 100 * (2 + 2 * 0.7) / 10)
+  expect_equal(v[["age_Old"]], 100 * (2 + 2 * 0.3 + 4) / 10)
+  expect_equal(v[["forested"]], 100)
+  expect_equal(v[["biomassTg"]], 10 * 100 * 6.25e-8) ## weighted: 10 pixels of 100 g/m2
 })
