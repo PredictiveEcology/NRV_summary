@@ -121,7 +121,7 @@ test_that("national layers join the reporting polygons; standOnlyLayers get only
   expect_identical(names(m$reportingPolygons), c("ELF", "Province", "Protected"))
   expect_s3_class(m$reportingPolygons$Protected, "sf")
   expect_identical(names(sim$reportingPolygons), "ELF") ## the input is not changed
-  expect_identical(m$standPolyNames, c("Province", "Protected")) ## per-unit stand-level measures: national layers only
+  expect_identical(m$standPolyNames, c("ELF", "Province", "Protected")) ## per-unit stand-level measures: every reporting layer
   expect_identical(m$rptPolyNames, c("ELF", "Province")) ## no landscape or patch metrics of the protected areas
 })
 
@@ -129,8 +129,17 @@ test_that("by default no national layer is added and the layers are those given"
   root <- withr::local_tempdir()
   m <- modOf(runInit(makeMultiSim(makeOutputsDF(root), reps = 1:2)))
   expect_identical(names(m$reportingPolygons), "ELF")
-  expect_length(m$standPolyNames, 0L)
+  expect_identical(m$standPolyNames, "ELF")
   expect_identical(m$rptPolyNames, "ELF")
+})
+
+test_that("a layer the user passes in reportingPolygons gets per-unit stand-level measures", {
+  root <- withr::local_tempdir()
+  sim <- makeMultiSim(makeOutputsDF(root), reps = 1:2)
+  sim$reportingPolygons <- list(ELF = "placeholder", ONBoreal = "placeholder")
+  m <- modOf(runInit(sim))
+  expect_identical(names(m$reportingPolygons), c("ELF", "ONBoreal"))
+  expect_true("ONBoreal" %in% m$standPolyNames)
 })
 
 test_that("an unknown national layer stops the run before any work", {
