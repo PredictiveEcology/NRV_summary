@@ -1,6 +1,6 @@
 ---
 title: "NRV_summary Manual"
-subtitle: "v.2.0.0.9048"
+subtitle: "v.2.0.0.9049"
 date: "Last updated: 2026-11-30"
 output:
   bookdown::html_document2:
@@ -84,6 +84,12 @@ Table \@ref(tab:moduleInputs-NRV-summary) shows the full list of module inputs.
    <td style="text-align:left;"> reportingPolygons </td>
    <td style="text-align:left;"> list </td>
    <td style="text-align:left;"> reporting polygons for post-processing (required with `type = 'multi'`) </td>
+   <td style="text-align:left;"> NA </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> reportingWeights </td>
+   <td style="text-align:left;"> SpatRaster </td>
+   <td style="text-align:left;"> (optional; `NULL`, the default, weighs every pixel 1) A weight from 0 to 1 per pixel on the grid of `pixelGroupMap`: how much of the pixel belongs to this run's report, for an ELF whose reporting area overlaps its neighbours' (the area includes a buffer they share). The weights of the ELFs that cover a pixel add to 1. The stand-level measures of each unit of a reporting layer (not of the reporting area itself) are then weighted: its area and forested area are the sums of the weights times the pixel area, its shares are weighted shares and its biomass a weighted total, so `mode = 'region'` adds the ELFs' pieces to the area of the unit, not to the area of the pieces. A unit that is the whole reporting area is then reported too. </td>
    <td style="text-align:left;"> NA </td>
   </tr>
   <tr>
@@ -283,7 +289,7 @@ Summary of user-visible parameters (Table \@ref(tab:moduleParams-NRV-summary)).
    <td style="text-align:left;"> NA </td>
    <td style="text-align:left;"> NA </td>
    <td style="text-align:left;"> NA </td>
-   <td style="text-align:left;"> (mode = 'region') the report folders of the ELFs to combine: each has `postprocess/csv/st/&lt;regionLayer&gt;/&lt;unit&gt;/` from a 'multi' run with the `st` event (the `nrvreport` outputs). Their reporting areas must not overlap. Their runs must pair: replicate i of each used the same climate years, and all used the summary times, `sofIndicators` and `recentFireYears` set here. When their age-class cutoffs differ, `age_ ` and `bigOld` are left out. The stand tables must have `units.csv` (module versions from the regional NRV on); older reports need a rerun. </td>
+   <td style="text-align:left;"> (mode = 'region') the report folders of the ELFs to combine: each has `postprocess/csv/st/&lt;regionLayer&gt;/&lt;unit&gt;/` from a 'multi' run with the `st` event (the `nrvreport` outputs). Their reporting areas may overlap when each ELF's run weighted its units (`reportingWeights`, weights that add to 1 over the ELFs); without weights an overlap is counted twice. Their runs must pair: replicate i of each used the same climate years, and all used the summary times, `sofIndicators` and `recentFireYears` set here. When their age-class cutoffs differ, `age_ ` and `bigOld` are left out. The stand tables must have `units.csv` (module versions from the regional NRV on); older reports need a rerun. </td>
    <td style="text-align:left;"> TRUE </td>
   </tr>
   <tr>
@@ -602,8 +608,10 @@ A region is the units of one reporting layer across several ELFs, e.g. the Ontar
 share. Each ELF's `mode = "multi"` run reports its own piece of each unit. `mode = "region"` combines the pieces from the ELFs'
 report folders (`regionFolders`, each with `postprocess/csv/st/<regionLayer>/<unit>/`) into one table and one set of
 figures per unit (`regionUnits`, default all found) and one for the whole layer, written to
-`postprocess/csv/st/<regionLayer>/<unit>/` and `.../<regionLayer>/` as for a unit of one ELF. The ELFs' reporting areas do not
-overlap. Replicate i of every ELF used the same climate years, so replicate i is combined with replicate i. The
+`postprocess/csv/st/<regionLayer>/<unit>/` and `.../<regionLayer>/` as for a unit of one ELF. The ELFs' reporting areas overlap
+(each includes a buffer shared with its neighbours), so each ELF's run is given `reportingWeights`, a weight per pixel (0 to 1,
+adding to 1 over the ELFs that cover the pixel): the unit areas, forested areas, shares and biomass of its units are weighted,
+and the pieces add up to the unit. Without weights an overlap is counted twice. Replicate i of every ELF used the same climate years, so replicate i is combined with replicate i. The
 ELFs used here must share summary times, `sofIndicators` and `recentFireYears`. If their age-class cutoffs differ (checked from
 `DONE.txt`; northern ELFs use 80% of the default), `age_*` and `bigOld` are left out, with a message, and the rest is combined.
 
@@ -612,8 +620,7 @@ forested area; `forested`, `youngRecent` and `burnedRecent` (shares of the unit 
 `biomass_<species>` (share of the biomass) by their biomass, and only for species every piece reports; `biomassTg` is summed.
 The areas come from `units.csv`, which the stand tables of each unit now write. Forest edge density (`forest_ed`) is
 combined, by unit area, from `lm_nrvComparison.csv`: the median and current condition are exact, the range ends are
-approximate. `fireSenseUtils::mosaicELFs()` is not used: it takes a distance-weighted mean of overlapping footprints, right for
-burn probability but not for shares of a partition.
+approximate (the edge density of a piece is not weighted).
 
 ### Plotting
 
