@@ -123,7 +123,9 @@ defineModule(sim, list(
     defineParameter("regionFolders", "character", NA_character_, NA, NA,
                     paste("(mode = 'region') the report folders of the ELFs to combine: each has",
                           "`postprocess/csv/st/<regionLayer>/<unit>/` from a 'multi' run with the `st` event (the",
-                          "`nrvreport` outputs). Their reporting areas must not overlap. Their runs must pair: replicate i",
+                          "`nrvreport` outputs). Their reporting areas may overlap when each ELF's run weighted its units",
+                          "(`reportingWeights`, weights that add to 1 over the ELFs); without weights an overlap is counted twice.",
+                          "Their runs must pair: replicate i",
                           "of each used the same climate years, and all used the summary times, `sofIndicators` and",
                           "`recentFireYears` set here. When their age-class cutoffs differ, `age_*` and `bigOld` are left out. The stand tables must have `units.csv`",
                           "(module versions from the regional NRV on); older reports need a rerun.")),
@@ -261,6 +263,15 @@ defineModule(sim, list(
                  desc = "Required in single mode."),
     expectsInput("reportingPolygons", "list",
                  desc = "reporting polygons for post-processing (required with `type = 'multi'`)"),
+    expectsInput("reportingWeights", "SpatRaster",
+                 desc = paste("(optional; `NULL`, the default, weighs every pixel 1) A weight from 0 to 1 per pixel on the",
+                              "grid of `pixelGroupMap`: how much of the pixel belongs to this run's report, for an ELF whose",
+                              "reporting area overlaps its neighbours' (the area includes a buffer they share). The weights of",
+                              "the ELFs that cover a pixel add to 1. The stand-level measures of each unit of a reporting",
+                              "layer (not of the reporting area itself) are then weighted: its area and forested area are the",
+                              "sums of the weights times the pixel area, its shares are weighted shares and its biomass a",
+                              "weighted total, so `mode = 'region'` adds the ELFs' pieces to the area of the unit, not to the",
+                              "area of the pieces. A unit that is the whole reporting area is then reported too.")),
     expectsInput("speciesLayers", "SpatRaster",
                  desc = "initial percent cover raster layers used for simulation."),
     expectsInput("sppColorVect", "character",
@@ -2863,25 +2874,30 @@ stabilityCheck <- function(sim) {
 ## with `bigTreedB` (g/m2), bigOld (% of forested: in the oldest class with B at least `bigTreedB`); with `recentYears`,
 ## youngRecent (% of the area: forest younger than that); with `recentBurn` (a logical per pixel), burnedRecent (% of
 ## the area).
+## `w` (default NULL: 1 for every pixel) is a weight per pixel, 0 to 1 (`reportingWeights`): every count above is then the
+## sum of the weights, so a share is the weighted share and the total biomass the weighted total.
 .standRow <- function(sam, vtmCode, pgm, cohortData, pixelHa, ageClassCutOffs, ageClasses,
-                      bigTreedB = NA_real_, recentYears = NA_integer_, recentBurn = NULL) {
+                      bigTreedB = NA_real_, recentYears = NA_integer_, recentBurn = NULL, w = NULL) {
+  w <- if (is.null(w)) rep(1, length(pgm)) else ifelse(is.na(w), 0, w)
+  n <- function(x) sum(w[which(x)]) ## the (weighted) number of pixels where `x`
+  nOf <- function(den) max(den, .Machine$double.eps)
   forest <- !is.na(sam) & !is.na(pgm) & pgm > 0
   ac <- cut(sam[forest], c(ageClassCutOffs, Inf), right = FALSE, labels = ageClasses)
   B <- .pixelB(pgm, cohortData)
-  lead <- table(vtmCode[!is.na(vtmCode)])
-  bySpp <- .biomassShares(pgm[forest], cohortData)
+  hasType <- !is.na(vtmCode)
+  lead <- tapply(w[hasType], vtmCode[hasType], sum)
+  bySpp <- .biomassShares(pgm[forest], cohortData, w[forest])
   out <- data.frame(
     metric = c(paste0("age_", ageClasses), "forested", "biomassTg", paste0("lead_", names(lead)),
                if (length(bySpp)) paste0(.biomassPrefix, names(bySpp))),
-    value = c(100 * as.numeric(table(ac)) / max(1, sum(forest)), 100 * mean(forest),
-              sum(B, na.rm = TRUE) * 0.01 * pixelHa / 1e6, ## as .annualSeriesRow()
-              100 * as.numeric(lead) / max(1, sum(forest)), unname(bySpp))
+    value = c(100 * as.numeric(tapply(w[forest], ac, sum, default = 0)) / nOf(n(forest)), 100 * n(forest) / nOf(sum(w)),
+              sum(w * B, na.rm = TRUE) * 0.01 * pixelHa / 1e6, ## as .annualSeriesRow()
+              100 * as.numeric(lead) / nOf(n(forest)), unname(bySpp))
   )
   extra <- c(
-    if (!is.na(bigTreedB)) c(bigOld = 100 * sum(forest & sam >= max(ageClassCutOffs) & B >= bigTreedB, na.rm = TRUE) /
-                               max(1, sum(forest))),
-    if (!is.na(recentYears)) c(youngRecent = 100 * sum(forest & sam < recentYears) / length(pgm)),
-    if (!is.null(recentBurn)) c(burnedRecent = 100 * sum(recentBurn) / length(pgm))
+    if (!is.na(bigTreedB)) c(bigOld = 100 * n(forest & sam >= max(ageClassCutOffs) & B >= bigTreedB) / nOf(n(forest))),
+    if (!is.na(recentYears)) c(youngRecent = 100 * n(forest & sam < recentYears) / nOf(sum(w))),
+    if (!is.null(recentBurn)) c(burnedRecent = 100 * n(recentBurn) / nOf(sum(w)))
   )
   if (length(extra)) out <- rbind(out, data.frame(metric = names(extra), value = unname(extra)))
   out
@@ -2899,11 +2915,17 @@ stabilityCheck <- function(sim) {
 }
 
 ## The share (%) of the total biomass of pixels `pgm` (their pixel groups) that each species holds, named by species code
-## (cohorts' B is g/m2, so a pixel group counts once per pixel). Empty without `cohortData$speciesCode`.
-.biomassShares <- function(pgm, cohortData) {
+## (cohorts' B is g/m2, so a pixel group counts once per pixel; once per unit of the pixels' weights `w`, default 1).
+## Empty without `cohortData$speciesCode`.
+.biomassShares <- function(pgm, cohortData, w = rep(1, length(pgm))) {
   if (!"speciesCode" %in% names(cohortData)) return(numeric(0))
-  l <- .pgLookup(pgm[!is.na(pgm) & pgm > 0], cohortData)
-  w <- tabulate(l$pixel, l$n)[l$cohort] * as.numeric(cohortData$B)
+  keep <- !is.na(pgm) & pgm > 0
+  l <- .pgLookup(pgm[keep], cohortData)
+  inGroup <- !is.na(l$pixel)
+  nPixels <- numeric(l$n)
+  byGroup <- rowsum(w[keep][inGroup], l$pixel[inGroup])
+  nPixels[as.integer(rownames(byGroup))] <- byGroup[, 1L]
+  w <- nPixels[l$cohort] * as.numeric(cohortData$B)
   b <- c(tapply(w, as.character(cohortData$speciesCode), sum))
   b <- b[!is.na(b)]
   100 * b[order(names(b))] / max(sum(b), .Machine$double.eps)
@@ -3079,8 +3101,12 @@ standMetrics <- function(sim) {
                    cd = file.path(mod$rep1Dir, paste0("cohortData_year", pad$start, ".qs2")), tsf = mod$ftsf0)
   pgm0 <- terra::rast(cc$pgm)
   pixelHa <- prod(terra::res(pgm0)) / 1e4
-  zones <- .standZones(pgm0, sim$studyAreaReporting, mod$reportingPolygons[mod$standPolyNames], sa)
+  cellW <- .cellWeights(sim$reportingWeights, pgm0)
+  zones <- .standZones(pgm0, sim$studyAreaReporting, mod$reportingPolygons[mod$standPolyNames], sa,
+                       keepWhole = !is.null(cellW))
   saCells <- zones[[1L]]$cells
+  ## the weights of a zone's pixels: those of a unit of a layer; the reporting area itself is not weighted
+  zoneW <- function(z) if (is.null(cellW) || identical(z$layer, sa) && identical(z$poly, sa)) NULL else cellW[z$cells]
 
   ## each vegetation-type code (a species, or a reporting group when `sppEquivColReporting` is set) to its cover type
   coverMap <- unlist(lapply(stats::na.omit(c(P(sim)$sppEquivCol, P(sim)$sppEquivColReporting)), function(col) {
@@ -3111,7 +3137,7 @@ standMetrics <- function(sim) {
     do.call(rbind, lapply(zones, function(z) {
       data.frame(layer = z$layer, poly = z$poly, rep = f$rep, time = f$time,
                  .standRow(v$sam[z$cells], v$vtm[z$cells], v$pgm[z$cells], v$cd, pixelHa, P(sim)$ageClassCutOffs,
-                           P(sim)$ageClasses, bigB, nRecent, if (!is.null(burn)) burn[z$cells]))
+                           P(sim)$ageClasses, bigB, nRecent, if (!is.null(burn)) burn[z$cells], zoneW(z)))
     }))
   }
   series <- do.call(rbind, lapply(split(snaps, seq_len(nrow(snaps))), function(f) {
@@ -3135,13 +3161,27 @@ standMetrics <- function(sim) {
     isSA <- identical(z$layer, sa) && identical(z$poly, sa)
     in_z <- function(d) d[d$layer == z$layer & d$poly == z$poly, c("rep", "time", "metric", "value"), drop = FALSE]
     .standZoneOutputs(sim, in_z(series), in_z(ccRows), z$layer, z$poly, isSA, nRecent,
-                      .unitWeights(in_z(series), in_z(ccRows), length(z$cells) * pixelHa))
+                      .unitWeights(in_z(series), in_z(ccRows), (if (is.null(zoneW(z))) length(z$cells) else sum(zoneW(z), na.rm = TRUE)) * pixelHa))
   }
   invisible(sim)
 }
 
 ## A unit name as a file or folder name
 .safeName <- function(x) gsub("[/\\]", "-", x)
+
+## The weight of each pixel of `pgm` (a SpatRaster) from `weights`, a SpatRaster on the same grid (`reportingWeights`);
+## NA is 0. NULL without weights.
+.cellWeights <- function(weights, pgm) {
+  if (is.null(weights)) {
+    return(NULL)
+  }
+  if (!terra::compareGeom(weights, pgm, stopOnError = FALSE)) {
+    stop("`reportingWeights` must be on the grid of `pixelGroupMap`", call. = FALSE)
+  }
+  w <- terra::values(weights, mat = FALSE)
+  w[is.na(w)] <- 0
+  pmin(pmax(w, 0), 1)
+}
 
 ## The weights that combine a unit's stand tables with those of the same unit in other ELFs (mode = "region"): per rep
 ## and time (rep "CC", time NA: the current condition), the unit's area and its forested area in ha. `series` and
@@ -3159,8 +3199,9 @@ standMetrics <- function(sim) {
 
 ## The units the stand-level measures are reported for: the reporting area itself (layer and unit
 ## `sa`), then each named unit (`Name`) of each reporting layer, as its pixels of `pgm` within the reporting
-## area. A unit that is the whole reporting area (an ELF layer of the ELF) or has no pixel there is left out.
-.standZones <- function(pgm, studyAreaReporting, layers, sa) {
+## area. A unit that has no pixel there is left out, and so is one that is the whole reporting area (an ELF layer of the
+## ELF) unless `keepWhole` (with `reportingWeights`: the unit's weighted tables are not those of the reporting area).
+.standZones <- function(pgm, studyAreaReporting, layers, sa, keepWhole = FALSE) {
   saCells <- which(.reportingCells(pgm, studyAreaReporting))
   zones <- list(list(layer = sa, poly = sa, cells = saCells))
   for (l in names(layers)) {
@@ -3170,7 +3211,7 @@ standMetrics <- function(sim) {
     v <- terra::vect(v)
     for (nm in sort(unique(v$Name))) {
       cells <- intersect(.polyCells(pgm, v[v$Name == nm, ]), saCells)
-      if (length(cells) && !identical(cells, saCells)) {
+      if (length(cells) && (keepWhole || !identical(cells, saCells))) {
         zones[[length(zones) + 1L]] <- list(layer = l, poly = nm, cells = cells)
       }
     }
@@ -3279,9 +3320,10 @@ standMetrics <- function(sim) {
 ## A region is a reporting layer's units seen across several ELFs, e.g. the Ontario boreal ecoregions, which several ELFs
 ## share. Each ELF's 'multi' run reported its own piece of each unit; the pieces are combined here, replicate i with
 ## replicate i (every ELF's replicate i used the same climate years), into one table per unit and one for the whole
-## layer. The ELFs' reporting areas do not overlap, so each pixel is in one piece. `fireSenseUtils::mosaicELFs()`
-## (a distance-weighted mean of overlapping footprints) is right for burn probability, not for these shares of a
-## partition, and is not used.
+## layer. The ELFs' reporting areas overlap (each includes a buffer shared with its neighbours), so a pixel can be in
+## several pieces. Each ELF's run weighs its units' pixels (`reportingWeights`, weights that add to 1 over the ELFs that
+## cover a pixel; the run script supplies them): a piece's unit area, forested area and biomass are then weighted sums,
+## its shares weighted shares, and the pieces add up to the unit. Reports without weights count the overlap twice.
 
 ## What a stand-level metric is a share or total of, hence what weights it when pieces combine: a total is summed; the
 ## share of the unit area (forested, youngRecent, burnedRecent) is weighted by the piece's area; a species' share of
