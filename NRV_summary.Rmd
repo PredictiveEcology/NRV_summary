@@ -126,6 +126,25 @@ raising ImageMagick's `policy.xml` memory/disk limits (see
 [LandWeb #153](https://github.com/PredictiveEcology/LandWeb/issues/153)). With `gifski`
 **no such system configuration is required**.
 
+### One NRV for a region (`mode = "region"`)
+
+A region is the units of one reporting layer across several ELFs, e.g. the Ontario boreal ecoregions, which several ELFs
+share. Each ELF's `mode = "multi"` run reports its own piece of each unit. `mode = "region"` combines the pieces from the ELFs'
+report folders (`regionFolders`, each with `postprocess/csv/st/<regionLayer>/<unit>/`) into one table and one set of
+figures per unit (`regionUnits`, default all found) and one for the whole layer, written to
+`postprocess/csv/st/<regionLayer>/<unit>/` and `.../<regionLayer>/` as for a unit of one ELF. The ELFs' reporting areas do not
+overlap. Replicate i of every ELF used the same climate years, so replicate i is combined with replicate i. The
+ELFs used here must share summary times, `sofIndicators` and `recentFireYears`. If their age-class cutoffs differ (checked from
+`DONE.txt`; northern ELFs use 80% of the default), `age_*` and `bigOld` are left out, with a message, and the rest is combined.
+
+Each metric combines by what it is a share of: `age_*`, `lead_*` and `bigOld` (shares of the forested area) by the pieces'
+forested area; `forested`, `youngRecent` and `burnedRecent` (shares of the unit area) by their unit area;
+`biomass_<species>` (share of the biomass) by their biomass, and only for species every piece reports; `biomassTg` is summed.
+The areas come from `units.csv`, which the stand tables of each unit now write. Forest edge density (`forest_ed`) is
+combined, by unit area, from `lm_nrvComparison.csv`: the median and current condition are exact, the range ends are
+approximate. `fireSenseUtils::mosaicELFs()` is not used: it takes a distance-weighted mean of overlapping footprints, right for
+burn probability but not for shares of a partition.
+
 ### Plotting
 
 In `mode = "multi"`, `plotFun` writes these figures for each reporting-polygon layer, under

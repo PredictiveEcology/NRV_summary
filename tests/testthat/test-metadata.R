@@ -53,7 +53,7 @@ test_that("parameters are the expected names", {
       "ageClassCutOffs", "ageClasses", "ageClassMaxAge", "autocorrMaxLag", "bigTreedQuantile", "ccStandAgeSource",
       "fragmentationAgeThreshold", "landscapeMap", "landscapeMetricFuns", "mixedType", "mode", "nationalReportingLayers", "nationalReportingLayersPath", "nrvWindow", "patchDirections",
       "plotWorkers", "postprocessEvents", "recentFireYears",
-      "recordAnnualSeries", "reps", "reuseAggregates", "sieveThresh", "simTimes",
+      "recordAnnualSeries", "regionFolders", "regionLayer", "regionUnits", "reps", "reuseAggregates", "sieveThresh", "simTimes",
       "sofIndicators", "sppEquivCol", "sppEquivColReporting", "stabilityAlpha", "stabilityMinChange",
       "stabilityWindow", "standGroupsCol", "standOnlyLayers", "standTopSpecies", "summaryInterval", "summaryPeriod", "timeSeriesTimes",
       "vegLeadingProportion"
