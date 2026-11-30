@@ -648,9 +648,9 @@ InitMulti <- function(sim) {
   national <- .nationalLayers(sim)
   mod$reportingPolygons <- c(sim$reportingPolygons, national)
 
-  ## the national layers get the stand-level measures per unit; the landscape and patch metrics run on
-  ## `reportingPolygons` and the national layers but `standOnlyLayers`
-  mod$standPolyNames <- names(national)
+  ## every reporting layer, the user's and the national ones, gets the stand-level measures per unit; the
+  ## landscape and patch metrics run on `reportingPolygons` and the national layers but `standOnlyLayers`
+  mod$standPolyNames <- names(mod$reportingPolygons)
   mod$rptPolyNames <- c(names(sim$reportingPolygons), setdiff(names(national), P(sim)$standOnlyLayers))
   .intactExtent(sim, national)
 
