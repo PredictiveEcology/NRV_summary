@@ -2,6 +2,11 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
+- The inputs, parameters and outputs tables of `NRV_summary.Rmd` are drawn with
+  `SpaDES.docs::moduleTable()` (SpaDES.docs 0.6.6 or later). In a PDF they continue across
+  pages with their header repeated, in place of a single float that was cut off at the bottom
+  of the page or, when long enough, stopped LaTeX.
+
 ## `vegLeadingProportion` default from options
 
 - `vegLeadingProportion` now defaults to `LandR::leadingSpeciesProp()` (option
