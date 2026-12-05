@@ -66,9 +66,7 @@ Table \@ref(tab:moduleInputs-NRV-summary) shows the full list of module inputs.
 
 ```{r moduleInputs-NRV-summary, echo = FALSE, eval = TRUE, message = FALSE, warning = FALSE}
 df_inputs <- SpaDES.core::moduleInputs("NRV_summary", "..")
-knitr::kable(df_inputs,
-             caption = "List of (ref:NRV-summary) input objects and their description.") %>%
-  kableExtra::kable_styling(latex_options = "scale_down", full_width = TRUE)
+SpaDES.docs::moduleTable(df_inputs, caption = "List of (ref:NRV-summary) input objects and their description.")
 ```
 
 Summary of user-visible parameters (Table \@ref(tab:moduleParams-NRV-summary)).
@@ -76,8 +74,7 @@ Summary of user-visible parameters (Table \@ref(tab:moduleParams-NRV-summary)).
 
 ```{r moduleParams-NRV-summary, echo = FALSE, eval = TRUE, message = FALSE, warning = FALSE}
 df_params <- SpaDES.core::moduleParams("NRV_summary", "..")
-knitr::kable(df_params, caption = "List of (ref:NRV-summary) parameters and their description.") %>%
-  kableExtra::kable_styling(latex_options = "scale_down", full_width = TRUE)
+SpaDES.docs::moduleTable(df_params, caption = "List of (ref:NRV-summary) parameters and their description.")
 ```
 
 ### Events
@@ -111,8 +108,7 @@ Description of the module outputs (Table \@ref(tab:moduleOutputs-NRV-summary)).
 
 ```{r moduleOutputs-NRV-summary, echo = FALSE, eval = TRUE, message = FALSE, warning = FALSE}
 df_outputs <- SpaDES.core::moduleOutputs("NRV_summary", "..")
-knitr::kable(df_outputs, caption = "List of (ref:NRV-summary) outputs and their description.") %>%
-  kableExtra::kable_styling(latex_options = "scale_down", full_width = TRUE)
+SpaDES.docs::moduleTable(df_outputs, caption = "List of (ref:NRV-summary) outputs and their description.")
 ```
 
 ### Links to other modules
