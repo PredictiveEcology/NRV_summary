@@ -31,20 +31,45 @@ new_pm_replicate <- function(r, time = 700L, areaMn = FALSE) {
 }
 
 ## write the replicate and current-condition aggregates of one pm layer where plotFun reads them,
-## and summarise them into `mod` as the pm event does
-write_pm_aggregates <- function(sim, layer, mod, ...) {
+## and summarise them into `mod` as the pm event does. `times` are the years of each replicate
+## (default: the one year of `...`); `codes = TRUE` writes the classes as the integer codes of an
+## older aggregate, with their labels in a year-0 map at `mod$fvtm0`, and labels the envelopes
+## as the pm event does. `unnumbered = TRUE` names the replicate folders "alpha", "beta", "gamma",
+## so that the replicate number nrvtools parses from them (`rep`) is NA.
+write_pm_aggregates <- function(sim, layer, mod, times = NULL, codes = FALSE, unnumbered = FALSE, ...) {
   aggRoot <- moduleFn(".nrvAggRoot", mod)
   summarizeRepDataset <- moduleFn(".summarizeRepDataset", mod)
   refCode <- LandWebUtils::refCodeFor("pm", layer)
   unlink(c(aggRoot(sim, refCode), aggRoot(sim, paste0(refCode, "_CC"))), recursive = TRUE)
-  for (r in 1:3) {
-    nrvtools::write_nrv_parquet(new_pm_replicate(r, ...), aggRoot(sim, refCode), sprintf("rep%02d", r))
+  coded <- function(d) {
+    if (codes) d$class <- c(Decid = 1L, Pine = 2L)[d$class]
+    d
   }
-  nrvtools::write_nrv_parquet(new_pm_replicate(1, time = 0L, ...),
+  for (r in 1:3) {
+    d <- if (is.null(times)) {
+      new_pm_replicate(r, ...)
+    } else {
+      do.call(rbind, lapply(times, function(t) new_pm_replicate(r, time = t, ...)))
+    }
+    if (unnumbered) d$rep <- NA_integer_
+    nrvtools::write_nrv_parquet(coded(d), aggRoot(sim, refCode),
+                                if (unnumbered) c("alpha", "beta", "gamma")[r] else sprintf("rep%02d", r))
+  }
+  nrvtools::write_nrv_parquet(coded(new_pm_replicate(1, time = 0L, ...)),
                               aggRoot(sim, paste0(refCode, "_CC")), "CC")
   mod[[refCode]] <- summarizeRepDataset(aggRoot(sim, refCode), perReplicate = TRUE)
   mod[[paste0(refCode, "_CC")]] <- summarizeRepDataset(aggRoot(sim, paste0(refCode, "_CC")),
                                                        perReplicate = TRUE)
+  if (codes) {
+    vtm <- terra::rast(matrix(c(1, 2, 1, 2), 2), crs = "EPSG:3400")
+    levels(vtm) <- data.frame(ID = 1:2, code = c("Decid", "Pine"))
+    mod$fvtm0 <- file.path(tempfile("vtm"), "vegTypeMap_year0000.tif")
+    dir.create(dirname(mod$fvtm0))
+    terra::writeRaster(vtm, mod$fvtm0, datatype = "INT1U")
+    for (rc in c(refCode, paste0(refCode, "_CC"))) {
+      mod[[rc]] <- nrvtools::label_vegtype_classes(mod[[rc]], terra::rast(mod$fvtm0))
+    }
+  }
   invisible(refCode)
 }
 
@@ -270,48 +295,62 @@ test_that("the figure tasks render to PNG", {
   expect_equal(files, tasks[[2]]$file)
 })
 
-## The envelope ribbons of lm and pm draw each replicate as its own thin grey line, with the median over the
-## replicates bold on top, as the stand-level figures do; no band is drawn.
-layer_classes <- function(gg) vapply(gg$layers, function(l) class(l$geom)[1L], character(1))
-
-test_that("a ribbon figure draws every replicate as a grey line and the median bold, with no band", {
+test_that("figures drawn by several workers use the fast-starting cluster", {
   withr::local_package("SpaDES.core")
   mod <- new.env()
   sim <- SpaDES.core::simInit(paths = testPaths)
-  write_pm_aggregates(sim, "Caribou", mod)
+  polys <- c("Boreal", "Foothills", "Montane")
+  refCode <- LandWebUtils::refCodeFor("lm", "Caribou")
+  mod[[refCode]] <- new_envelope(polys)
+  mod[[paste0(refCode, "_CC")]] <- new_envelope(polys, cc = TRUE)
   envelopeFigTasks <- moduleFn(".envelopeFigTasks", mod)
-  tasks <- envelopeFigTasks(sim, "pm", "Caribou", classLabels = function(x) x, repLines = TRUE)
-  ribbon <- tasks[[match("A ca_ribbon.png", basename(taskFiles(tasks)))]]
-  boxplot <- tasks[[match("A ca_boxplot.png", basename(taskFiles(tasks)))]]
-  expect_null(boxplot$reps) ## the box figures are unchanged
-  expect_setequal(unique(ribbon$reps$replicate), c("rep01", "rep02", "rep03"))
+  renderTasks <- moduleFn(".renderTasks", mod)
+  environment(renderTasks)$.plotWorkers <- function(sim, nTasks) 2L
+  started <- NULL
+  startNrvCluster <- moduleFn(".startNrvCluster", new.env())
+  environment(renderTasks)$.startNrvCluster <- function(n) {
+    started <<- n
+    startNrvCluster(n)
+  }
 
-  gg <- moduleFn(".envelopePlot", mod)(ribbon)
-  expect_false("GeomRibbon" %in% layer_classes(gg))
-  b <- ggplot2::ggplot_build(gg)
-  lines <- Filter(function(d) "group" %in% names(d) && "colour" %in% names(d), b$data)
-  perRep <- Filter(function(d) all(d$linewidth == 0.3), lines)
-  expect_length(perRep, 1L)
-  nPanels <- length(unique(gg$data$.panel))
-  expect_equal(nrow(unique(perRep[[1]][, c("PANEL", "group")])), 3L * nPanels) ## one line per replicate and panel
-  expect_true(all(perRep[[1]]$colour == "grey70")) ## light grey
-  med <- Filter(function(d) all(d$linewidth == 1), lines)
-  expect_length(med, 1L)
-  expect_equal(sort(med[[1]]$y), sort(gg$data$median)) ## the median over the replicates
-  expect_match(ribbon$caption, "Thin grey lines", fixed = TRUE)
-  expect_match(ribbon$caption, "bold line: median", fixed = TRUE)
-  expect_false(grepl("band", ribbon$caption))
+  tasks <- envelopeFigTasks(sim, "lm", "Caribou", ylab = "value")[1:2]
+  files <- renderTasks(sim, tasks)
+
+  expect_identical(started, 2L)
+  expect_setequal(files, taskFiles(tasks))
+  expect_equal(unname(file.exists(files)), rep(TRUE, 2L))
 })
 
-test_that("shading the NRV years keeps the figure's caption and adds to it", {
-  d <- data.frame(time = c(100, 200, 300), y = 1:3)
-  gg <- ggplot2::ggplot(d, ggplot2::aes(time, y)) + ggplot2::geom_line() +
-    ggplot2::labs(caption = "Thin grey lines: 5 replicates; bold line: median.")
-  shaded <- moduleFn(".addNrvShading", new.env())(gg, c(200, 300))
-  expect_equal(shaded$labels$caption,
-               "Thin grey lines: 5 replicates; bold line: median; shaded: NRV years.")
-  none <- moduleFn(".addNrvShading", new.env())(ggplot2::ggplot(d, ggplot2::aes(time, y)), c(200, 300))
-  expect_equal(none$labels$caption, "shaded: NRV years")
+test_that("figure workers get their task, not the calling stack", {
+  ## future (1.82.0) sends with every future the calls on the stack: inside a SpaDES event, the simList.
+  ## Parsed with source references, as installed: the figure function sent with each task must not
+  ## carry them (the whole parsed file).
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  polys <- c("Boreal", "Foothills", "Montane")
+  refCode <- LandWebUtils::refCodeFor("lm", "Caribou")
+  mod[[refCode]] <- new_envelope(polys)
+  mod[[paste0(refCode, "_CC")]] <- new_envelope(polys, cc = TRUE)
+  envelopeFigTasks <- moduleFn(".envelopeFigTasks", mod)
+  renderTasks <- moduleFn(".renderTasks", mod, keepSource = TRUE)
+  environment(renderTasks)$.plotWorkers <- function(sim, nTasks) 2L
+  sent <- NULL
+  startNrvCluster <- moduleFn(".startNrvCluster", new.env())
+  environment(renderTasks)$.startNrvCluster <- function(n) {
+    cl <- startNrvCluster(n)
+    before <- bytesSent(cl)
+    ## runs as .renderTasks() returns, before it stops the cluster
+    withr::defer(sent <<- bytesSent(cl) - before, envir = parent.frame())
+    cl
+  }
+  tasks <- envelopeFigTasks(sim, "lm", "Caribou", ylab = "value")[1:2]
+  caller <- function(big) renderTasks(sim, tasks)
+
+  files <- do.call(caller, list(stats::runif(5e6))) ## 40 MB held by calls on the stack
+
+  expect_setequal(files, taskFiles(tasks))
+  expect_lt(sent, length(serialize(tasks, NULL)) + 5e6)
 })
 
 test_that("a run empties the figure folders of the events it draws, and only those", {
@@ -333,4 +372,282 @@ test_that("a run empties the figure folders of the events it draws, and only tho
   expect_equal(unname(file.exists(old)), c(FALSE, FALSE, FALSE, TRUE))
   expect_length(list.files(file.path(figs, c("boxplots", "histograms", "lm")), recursive = TRUE,
                            include.dirs = TRUE), 0L)
+})
+
+## ---- envelopeStyle: a ribbon (the default) or one line per replicate and the median ------------------
+
+## the figure of an envelope task, drawn as .renderTasks() draws it
+plotOfTask <- function(tk) {
+  nrvtools::plot_nrv_envelope(
+    tk$df, type = tk$type, reps_df = tk$reps, facet = tk$facet, ylab = tk$ylab, title = tk$title,
+    ncol = tk$ncol, nrow = tk$nrow, page = tk$page, cc = tk$cc, xlab = tk$xlab, caption = tk$caption
+  )
+}
+
+## run plotFun() on `mod` for one layer, with `.renderTasks()` returning the tasks it was given
+plotRun <- function(sim, mod, style, events = "pm", layer = "FMA") {
+  mod$rptPolyNames <- layer
+  plot <- moduleFn("plotFun", mod)
+  env <- environment(plot)
+  ## the helpers that read `mod` see this one
+  for (f in c(".envelopeFigTasks", ".byClassFigTasks")) env[[f]] <- moduleFn(f, mod)
+  env$P <- function(sim) {
+    list(postprocessEvents = events, nrvWindow = 1, .studyAreaName = "", envelopeStyle = style)
+  }
+  env$.nrvPeriod <- function(sim) c(700, 800)
+  got <- NULL
+  env$.renderTasks <- function(sim, tasks) {
+    got <<- tasks
+    character(0)
+  }
+  plot(sim)
+  got
+}
+
+layerClasses <- function(gg) unname(vapply(gg$layers, function(l) class(l$geom)[1L], character(1L)))
+
+test_that("envelopeStyle defaults to ribbon: figures unchanged", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  polys <- c("Boreal", "Foothills")
+  refCode <- LandWebUtils::refCodeFor("lm", "ANSR")
+  mod[[refCode]] <- new_envelope(polys)
+  mod[[paste0(refCode, "_CC")]] <- new_envelope(polys, cc = TRUE)
+  write_pm_aggregates(sim, "FMA", mod)
+  figTasks <- moduleFn(".envelopeFigTasks", mod)
+  lmTask <- figTasks(sim, "lm", "ANSR", ylab = "value")[[1]]
+  pmTask <- figTasks(sim, "pm", "FMA", classLabels = moduleFn(".vegTypeLabels", mod))[[1]]
+
+  ## the layers and their data, recorded from the figures before envelopeStyle existed
+  expect_equal(basename(lmTask$file), "Boreal ai_ribbon.png")
+  gg <- plotOfTask(lmTask)
+  expect_equal(layerClasses(gg), c("GeomRibbon", "GeomLine", "GeomHline"))
+  d <- lapply(1:3, function(i) ggplot2::layer_data(gg, i))
+  expect_equal(d[[1]]$x, c(700, 800))
+  expect_equal(d[[1]]$ymin, c(1, 2))
+  expect_equal(d[[1]]$ymax, c(1, 2))
+  expect_equal(d[[2]]$y, c(1, 2))
+  expect_equal(d[[3]]$yintercept, 1)
+
+  expect_equal(basename(pmTask$file), "A ca_ribbon.png")
+  gg <- plotOfTask(pmTask)
+  expect_equal(layerClasses(gg), c("GeomRibbon", "GeomLine", "GeomHline"))
+  d <- lapply(1:3, function(i) ggplot2::layer_data(gg, i))
+  expect_equal(as.integer(d[[1]]$PANEL), 1:2)
+  expect_equal(d[[1]]$ymin, c(10, 20))
+  expect_equal(d[[1]]$ymax, c(30, 60))
+  expect_equal(d[[2]]$y, c(20, 40))
+  expect_equal(d[[3]]$yintercept, c(10, 20))
+
+  ## through plotFun, "ribbon" builds the same tasks as not asking: no replicate values attached
+  tasks <- plotRun(sim, mod, "ribbon")
+  expect_setequal(basename(taskFiles(tasks)[vapply(tasks, function(t) t$plotter == "envelope", logical(1))]),
+                  basename(taskFiles(figTasks(sim, "pm", "FMA",
+                                              classLabels = moduleFn(".vegTypeLabels", mod)))))
+  for (tk in tasks) {
+    expect_null(tk$reps)
+    expect_false(identical(tk$type, "lines"))
+  }
+})
+
+test_that("lines style draws one line per replicate and the median", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  write_pm_aggregates(sim, "FMA", mod, times = c(700L, 800L))
+
+  tasks <- plotRun(sim, mod, "lines")
+  env <- Filter(function(t) t$plotter == "envelope", tasks)
+  lines <- Filter(function(t) identical(t$type, "lines"), env)
+  ca <- lines[[match("A ca_ribbon.png", basename(taskFiles(lines)))]]
+  expect_equal(sort(unique(ca$reps$rep)), sprintf("rep%02d", 1:3)) ## the partitions
+
+  gg <- plotOfTask(ca)
+  expect_equal(layerClasses(gg), c("GeomLine", "GeomLine", "GeomHline")) ## no ribbon
+  reps <- ggplot2::layer_data(gg, 1)
+  expect_equal(nrow(reps), 12L) ## 3 replicates x 2 years x 2 classes
+  for (pn in split(reps, reps$PANEL)) {
+    expect_length(unique(pn$group), 3L) ## one line per replicate in each panel
+    expect_equal(nrow(pn), 6L)
+  }
+  med <- ggplot2::layer_data(gg, 2)
+  expect_equal(nrow(med), 4L) ## the median, one line per panel
+  expect_equal(sort(med$y), c(20, 20, 40, 40))
+  ## the boxplot figures are as before
+  expect_true(all(vapply(Filter(function(t) identical(t$type, "boxplot"), env),
+                         function(t) is.null(t$reps), logical(1L))))
+})
+
+test_that("lines style labels integer class codes from older aggregates", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  write_pm_aggregates(sim, "FMA", mod, times = c(700L, 800L), codes = TRUE)
+
+  tasks <- plotRun(sim, mod, "lines")
+  ca <- Filter(function(t) identical(t$type, "lines") && grepl("A ca_", basename(t$file)), tasks)[[1]]
+  expect_setequal(ca$reps$class, c("Decid", "Pine")) ## the codes 1 and 2, labelled as the envelope's
+  msgs <- testthat::capture_messages(gg <- plotOfTask(ca))
+  expect_false(any(grepl("dropped", msgs))) ## every replicate row has a panel
+  expect_equal(nrow(ggplot2::layer_data(gg, 1)), 12L)
+})
+
+test_that("replicate values are read once per dataset", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  write_pm_aggregates(sim, "FMA", mod, times = c(700L, 800L))
+  refCode <- LandWebUtils::refCodeFor("pm", "FMA")
+  roots <- character(0)
+  real <- nrvtools::nrv_replicate_values
+  testthat::local_mocked_bindings(
+    nrv_replicate_values = function(x, ...) {
+      roots <<- c(roots, as.character(x))
+      real(x, ...)
+    },
+    .package = "nrvtools"
+  )
+
+  tasks <- plotRun(sim, mod, "lines")
+
+  expect_true(any(vapply(tasks, function(t) identical(t$type, "lines"), logical(1L))))
+  aggRoot <- moduleFn(".nrvAggRoot", mod)
+  ## the replicates once, shared by the envelope figures and the per-class pages; the current condition once
+  expect_equal(sum(roots == aggRoot(sim, refCode)), 1L)
+  expect_equal(sum(roots == aggRoot(sim, paste0(refCode, "_CC"))), 1L)
+})
+
+test_that("an aggregate without replicate values falls back to the ribbon with a message", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  write_pm_aggregates(sim, "FMA", mod, times = c(700L, 800L))
+  refCode <- LandWebUtils::refCodeFor("pm", "FMA")
+  unlink(moduleFn(".nrvAggRoot", mod)(sim, refCode), recursive = TRUE)
+
+  msgs <- testthat::capture_messages(tasks <- plotRun(sim, mod, "lines"))
+
+  env <- Filter(function(t) t$plotter == "envelope", tasks)
+  expect_gt(length(env), 0L)
+  expect_setequal(vapply(env, function(t) t$type, ""), c("ribbon", "boxplot"))
+  expect_equal(sum(grepl("no replicate values", msgs)), 1L) ## once, not once per figure
+})
+
+test_that("envelopeStyle rejects other values", {
+  check <- moduleFn(".checkEnvelopeStyle", new.env())
+  expect_identical(check("ribbon"), "ribbon")
+  expect_identical(check("lines"), "lines")
+  for (bad in list("dots", NA_character_, c("ribbon", "lines"), 1, NULL, character(0))) {
+    expect_error(check(bad), "envelopeStyle must be \"ribbon\" or \"lines\"")
+  }
+})
+
+test_that("envelopeStyle is a parameter that defaults to ribbon", {
+  md <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)
+  expect_identical(md$parameters$default[[match("envelopeStyle", md$parameters$paramName)]], "ribbon")
+})
+
+test_that("lines figures render to PNG, with the NRV shading", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  write_pm_aggregates(sim, "FMA", mod, times = c(700L, 800L))
+  renderTasks <- moduleFn(".renderTasks", mod)
+  environment(renderTasks)$.plotWorkers <- function(sim, nTasks) 1L
+  tasks <- Filter(function(t) identical(t$type, "lines"), plotRun(sim, mod, "lines"))
+  tasks <- lapply(tasks, function(t) {
+    t$nrvPeriod <- c(750, 800)
+    t
+  })
+  expect_gt(length(tasks), 0L)
+
+  files <- renderTasks(sim, tasks)
+
+  expect_setequal(files, taskFiles(tasks))
+  expect_true(all(file.exists(files)))
+  ## the shading, behind the lines: a rectangle over the NRV years, on the continuous time axis
+  gg <- moduleFn(".addNrvShading", mod)(plotOfTask(tasks[[1]]), c(750, 800))
+  rect <- Filter(function(l) inherits(l$geom, "GeomRect"), gg$layers)
+  expect_length(rect, 1L)
+  expect_identical(gg$layers[[1]], rect[[1]]) ## drawn first, behind the data
+  d <- ggplot2::layer_data(gg, 1)
+  expect_equal(unique(c(d$xmin, d$xmax)), 800) ## the NRV years that the figure has (year 800)
+})
+
+test_that("lines are grouped by replicate, not by the replicate number parsed from its folder", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  write_pm_aggregates(sim, "FMA", mod, times = c(700L, 800L), unnumbered = TRUE)
+
+  tasks <- plotRun(sim, mod, "lines")
+  ca <- Filter(function(t) identical(t$type, "lines") && grepl("A ca_", basename(t$file)), tasks)[[1]]
+  reps <- ggplot2::layer_data(plotOfTask(ca), 1)
+
+  for (pn in split(reps, reps$PANEL)) {
+    expect_length(unique(pn$group), 3L) ## three lines, though no folder gives a number
+  }
+})
+
+test_that("lm envelopes draw as lines too: the subregion figures and the per-metric pages", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  polys <- c("A", "B")
+  refCode <- LandWebUtils::refCodeFor("lm", "FMA")
+  root <- moduleFn(".nrvAggRoot", mod)(sim, refCode)
+  unlink(root, recursive = TRUE)
+  one <- function(r) {
+    d <- expand.grid(time = c(700L, 800L), poly = polys, metric = c("ai", "ed"), stringsAsFactors = FALSE)
+    data.frame(level = "landscape", class = NA_character_, id = NA, metric = d$metric, value = r * d$time / 100,
+               rep = r, time = d$time, poly = d$poly)
+  }
+  for (r in 1:3) nrvtools::write_nrv_parquet(one(r), root, sprintf("rep%02d", r))
+  mod[[refCode]] <- moduleFn(".summarizeRepDataset", mod)(root, perReplicate = TRUE)
+
+  tasks <- plotRun(sim, mod, "lines", events = "lm")
+
+  lines <- Filter(function(t) identical(t$type, "lines"), tasks)
+  expect_length(lines, 2L * 2L + 2L) ## per subregion x metric, and one page per metric
+  expect_setequal(basename(taskFiles(lines)),
+                  c("A ai_ribbon.png", "B ai_ribbon.png", "A ed_ribbon.png", "B ed_ribbon.png",
+                    "ai_ribbon_p1.png", "ed_ribbon_p1.png"))
+  page <- lines[[match("ai_ribbon_p1.png", basename(taskFiles(lines)))]]
+  reps <- ggplot2::layer_data(plotOfTask(page), 1)
+  expect_equal(nrow(reps), 12L) ## 3 replicates x 2 years x 2 subregions
+  for (pn in split(reps, reps$PANEL)) expect_length(unique(pn$group), 3L)
+  expect_true(all(vapply(Filter(function(t) identical(t$type, "boxplot"), tasks),
+                         function(t) is.null(t$reps), logical(1L)))) ## no slices built for the boxplots
+})
+
+test_that("an unfaceted lines figure and a second page of lines draw", {
+  withr::local_package("SpaDES.core")
+  mod <- new.env()
+  sim <- SpaDES.core::simInit(paths = testPaths)
+  polys <- LETTERS[1:13] ## 13 subregions: the per-metric figure takes two pages
+  refCode <- LandWebUtils::refCodeFor("lm", "FMA")
+  root <- moduleFn(".nrvAggRoot", mod)(sim, refCode)
+  unlink(root, recursive = TRUE)
+  one <- function(r) {
+    d <- expand.grid(time = c(700L, 800L), poly = polys, metric = "ai", stringsAsFactors = FALSE)
+    data.frame(level = "landscape", class = NA_character_, id = NA, metric = d$metric, value = r * d$time / 100,
+               rep = r, time = d$time, poly = d$poly)
+  }
+  for (r in 1:3) nrvtools::write_nrv_parquet(one(r), root, sprintf("rep%02d", r))
+  mod[[refCode]] <- moduleFn(".summarizeRepDataset", mod)(root, perReplicate = TRUE)
+
+  lines <- Filter(function(t) identical(t$type, "lines"), plotRun(sim, mod, "lines", events = "lm"))
+  files <- basename(taskFiles(lines))
+  one <- lines[[match("A ai_ribbon.png", files)]] ## one subregion, no facets
+  d <- ggplot2::layer_data(plotOfTask(one), 1)
+  expect_equal(nrow(d), 6L) ## 3 replicates x 2 years
+  expect_length(unique(d$group), 3L)
+  expect_true(all(c("ai_ribbon_p1.png", "ai_ribbon_p2.png") %in% files))
+  ## 13 subregions at 12 a page: two pages, each built and drawn from the replicates of all of them
+  expect_equal(lines[[match("ai_ribbon_p1.png", files)]]$page, 1L)
+  expect_equal(lines[[match("ai_ribbon_p2.png", files)]]$page, 2L)
+  for (f in c("ai_ribbon_p1.png", "ai_ribbon_p2.png")) {
+    expect_no_error(ggplot2::ggplot_build(plotOfTask(lines[[match(f, files)]])))
+  }
 })

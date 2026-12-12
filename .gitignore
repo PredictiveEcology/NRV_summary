@@ -39,4 +39,6 @@ vignettes/*.pdf
 .Renviron
 
 NRV_summary2.Rmd
-/NRV_summary.html
+
+# rendered locally; CI commits only the .md
+NRV_summary.html

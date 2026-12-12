@@ -2,197 +2,110 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
-- The inputs, parameters and outputs tables of `NRV_summary.Rmd` are drawn with
-  `SpaDES.docs::moduleTable()` (SpaDES.docs 0.6.6 or later). In a PDF they continue across
-  pages with their header repeated, in place of a single float that was cut off at the bottom
-  of the page or, when long enough, stopped LaTeX.
+* The inputs, parameters and outputs tables of `NRV_summary.Rmd` are drawn with `SpaDES.docs::moduleTable()` (SpaDES.docs 0.6.5.9000 or later). In a PDF they continue across pages with their header repeated, in place of a single float that was cut off at the bottom of the page or, when long enough, stopped LaTeX.
+* **`nrvWorkers` and `plotWorkers` > 1 send each worker only its task (`2.1.0.9006`).** future (1.82.0) keeps the calls on the stack in every future and sends them to the worker. In a SpaDES event those calls hold the simList, so every replicate, and every batch of figures, took GBs to its worker (about 3 GB per replicate in LandWeb), and the calling process spent its time sending while the workers waited. The replicates and the figures now go to the workers with `parallel::clusterApplyLB()`, which sends only the function and its task. The workers' messages and warnings are signalled in the calling process once a dataset's replicates, or the figures, are done. While its workers are up, an event's own futures (the current condition's) run in-line. The datasets and figures are unchanged.
 
-* Bug fix, `mode = "region"`: the pieces of ELFs whose reporting areas overlap (each ELF's area includes a buffer shared with its neighbours) were added as if they did not, so a unit's area and its shares counted the overlap twice (the Ontario boreal ecoregions summed to 62.3 Mha against 49.1 Mha of polygons). New optional input `reportingWeights`, a `SpatRaster` of weights from 0 to 1 on the grid of `pixelGroupMap` (default `NULL`: every pixel 1, as before). The `st` event weighs the pixels of each unit of a reporting layer: `unitHa` and `forestedHa` in `units.csv` are sums of weight times pixel area, every share in `st.csv` and `st_CC.csv` is a weighted share, and `biomassTg` a weighted total. With weights that add to 1 over the ELFs covering a pixel, the pieces add up to the unit. The reporting area's own tables are not weighted, so an ELF's own page is unchanged; with weights a unit that is the whole reporting area is reported as a unit too (its weighted tables differ from the area's). Edge density (`lm`) stays unweighted per piece. NRV_summary does not depend on how the weights are made; the fireSense run script builds them with the footprint weights of `fireSenseUtils::mosaicELFs()`.
+* **`nrvWorkers` > 1 no longer sends the layer's polygons with every replicate (`2.1.0.9005`).** Each replicate's future carried the reporting layer's polygons, about 150 MB serialized for a landbase layer. The arguments every replicate shares are now written once per dataset to a temporary file that the workers read, and the current-condition replicate, computed in the calling process, runs its per-year futures in-line. The datasets are unchanged.
 
-* New `mode = "region"`: one NRV for a region that several ELFs share (e.g. the Ontario boreal), from the ELFs' own reports. `regionFolders` (the report folders of the ELFs), `regionLayer` (e.g. `"ONBoreal"`) and optionally `regionUnits` give, under `postprocess/`, `csv/st/<layer>/<unit>/` (`st.csv`, `st_CC.csv`, `st_nrvComparison.csv`, `units.csv`) and the same figures as a unit of one ELF, for each unit and for the whole layer (`csv/st/<layer>/<layer>/`). Replicate i of every ELF is paired (they share climate years). ELFs with different age-class cutoffs can be combined: `age_*` and `bigOld` are left out, with a message. Each metric combines by what it is a share of: shares of the forested area (`age_*`, `lead_*`, `bigOld`) by forested area, shares of the unit area (`forested`, `youngRecent`, `burnedRecent`) by unit area, `biomass_<species>` by biomass, `biomassTg` is summed. Forest edge density goes to `csv/lm/<layer>/lm_nrvComparison.csv`, area-weighted from the ELFs' comparisons (the current condition and median are exact; the range ends are approximate). Not `fireSenseUtils::mosaicELFs()`, which averages overlapping footprints and is for burn probability, not shares of a partition. The ELFs' stand tables now also write `units.csv` (`rep`, `time`, `unitHa`, `forestedHa`): reports made before need a rerun (about 40 min per ELF).
+* **Mode 'multi' computes the replicates of each reporting layer in parallel (`2.1.0.9004`).** The new `nrvWorkers` parameter sets how many local worker processes compute the replicates of each reporting layer for the lm, pm, lw and bc events; the default, 1, computes them one at a time as before. Each replicate's metrics are written to their own parquet partition, so the workers share nothing, and the datasets are the same as those written one at a time. These workers, and the figure workers (`plotWorkers`), now start without the project's `.Rprofile` and with this session's library paths: where that file activates renv, workers took minutes to start on a busy node, and figure workers timed out ("Cluster setup failed"). `parallelly` is added to `reqdPkgs`.
 
-* Stand-level (`st`) tables per unit are now also written for the layers passed in `reportingPolygons` (e.g. Ontario boreal ecoregions), not only for the national layers. Before, such a layer got landscape metrics (`csv/lm/<layer>/`) but no `csv/st/<layer>/<unit>/`.
+* **Figures are drawn with ragg (`2.1.0.9003`).** Every `ggplot2::ggsave()` now names `device = ragg::agg_png`, and `ragg` is in `reqdPkgs`. ggplot2 already uses ragg for PNG files when it is installed, so the figures do not change where it is; naming it means they are never drawn with the slower `grDevices::png()`: without ragg, saving a figure fails (with a warning naming the file, for the figures drawn in parallel) instead of falling back to it.
 
-* `LandWebUtils` floor raised to 1.1.1, the release that contains `top_species()` (LandWebUtils#14).
+* **Mode 'multi' reads one copy of each map of a replicate-year (`2.1.0.9002`).** When a replicate folder held several copies of one year's `vegTypeMap`, `standAgeMap` or `pixelGroupMap` padded differently (left by an earlier run with another end year), the analyses read every copy, so each extra copy counted as one more map of that replicate-year. `InitMulti()` now keeps the copy padded to the digits of the last year of `simTimes`, else the first by name, as its check and the first replicate's files already did, and warns, naming the copies left out. Runs without copies are unchanged.
 
-- Stand-level (`st`) measures: cover is conifer / deciduous / mixed, species are biomass shares. The cover rows `lead_<group>` (`lead_Conifer`, `lead_Deciduous`, `lead_Mixed`; labelled by the name alone) are the share of the forested area each cover type leads: a pixel's leading species from the vegetation-type map, mapped to its group in the new parameter `standGroupsCol` (default `"Type"`); `Mixed` is the map's mixedwood class. The per-species `lead_<species>` rows are gone. New `biomass_<species>` rows (", share of biomass (%)") are each species' share of the total tree biomass of the forested area, and the new parameter `standTopSpecies` (default 3) keeps only the species with the largest share in the current condition (`NA`: all). Species with no biomass now and in the NRV years are not tests (`tested`). Figures: one per cover type, one for the species' biomass shares, and one per species under `figures/st/<area>/species/`. Output change: `lead_<species>` files, rows and figures become `lead_<group>` and `biomass_<species>`. Requires LandWebUtils with `top_species()` (LandWebUtils#14; floor 1.1.0.9001 until it merges).
+* **The manual shows the module version as a badge (`2.1.0.9001`).** It is a shields.io image URL written at render time from the module's metadata, so the render still downloads nothing; PDF output leaves it out.
 
-- The `lm` event's metrics and map are parameters. `landscapeMetricFuns` (default `nrvtools::default_landscape_metrics()`, unchanged) is the `funList` of `nrvtools::nrv_metrics_landscape()`; `landscapeMap` is `"vegType"` (default, the vegetation-type maps) or `"forest"`, forest / non-forest maps made here from the saved stand-age maps of each summary year and of the current condition (the ages the stand outputs use): non-forest is a stand age below `fragmentationAgeThreshold` (new, default 20 years), or a pixel without cohorts; everything else in the reporting area is forest. On `"forest"` only the forest class is reported; with `landscapeMetricFuns = "lsm_c_ed"` that is forest edge density, in `lm_nrvComparison.csv` (with `tested`), `nrvInside.csv` and the figures, labelled "Forest edge density (m/ha)".
+# NRV_summary 2.1.0
 
-- `reqdPkgs` floor: LandWebUtils (>= 1.1.0), the first with `nationalReportingLayers()` (a library with an older LandWebUtils kept it, since the branch pin does not update an installed package). It also brings in spatialutils (>= 0.0.2), which LandWebUtils requires.
+* **Manual: formulas, methods and citations corrected after a review (`2.0.0.9102`).** `mixedType` 2 and `vegLeadingProportion` (manual and parameter descriptions) now say a pixel is mixed when broadleaves hold between `1 - vegLeadingProportion` and `vegLeadingProportion` of its biomass, not when deciduous exceed conifer; the autocorrelation, effective-snapshot, stability and `SeralTable.csv` descriptions state what the code computes (`tau`, the `phi^lag` decay, the lags of `ar1Misfit`, the bias of the sample autocorrelation, `changePctRange`, the pairs the Theil-Sen slope uses, the denominator of `SeralTable.csv` and the summary times it covers, `propYoung`, the seral groups of Natural Disturbance Type 4); the urban-only masking is described as a property of LandWeb's preamble, whose remap sends every urban pixel to class 99; the citations of the integrated autocorrelation time, the effective number of snapshots and the Theil-Sen slope are narrowed to the works that state them, Keane et al. are cited for the late summary period and the spacing of snapshots, nrvtools and R for the autocorrelation, and R for the quartiles and the Mann-Kendall test. The `autocorr` event's message on a short NRV now says the estimates tend to be low, as the manual does, not that they are lower bounds. No other code changes.
 
-- `csv/all/nrvInside.csv` has one row per polygon and analysis `group` (`landscape`, `stand`): a new `group` column, with `nTests`, `nInside` and `pctInside` of that group's tested rows. Sum `nTests` and `nInside` over the groups for the pooled count as before.
+* **The `autocorr` event takes its table from `nrvtools::autocorr_summary()`, which adds `effectiveSnapshotsFinite` (`2.0.0.9102`).** The module's own autocorrelation helpers (`.acf()`, `.autocorrTime()`, `.firstLagBelow()`, `.essAR1()`, `.autocorrSummary()`) are removed; nrvtools has the same code, renamed, and its tests. The event passes the summary times in the NRV years as the snapshots. `csv/autocorrelation/autocorrelation.csv` keeps its columns and values and gains `effectiveSnapshotsFinite`, the effective number of independent snapshots by the finite-sample formula `n / (1 + 2 * sum((1 - k / n) * r^k))` per replicate; the large-sample `effectiveSnapshots` is too low for a few snapshots per replicate (below 1 per replicate once `r` is above 0.75 at 7 snapshots). The message on the effective snapshots gives both numbers; the figure is unchanged.
 
-- `nationalReportingLayers` may name `Intact2000`, the intact forest of 2000 (also `SoF-2 primary forest`). With `sofIndicators = TRUE` and an `Intact` layer, `csv/sof/Intact/intact_extent.csv` gives the intact area of each year in the reporting area, its share of it, and the loss since the earliest year: land no longer intact, fragmentation included, not only forest cover lost. Requires LandWebUtils 1.0.3.9059. Version 2.0.0.9042.
+* **The `bc` event runs with its default parameters again: `sieveThresh` defaults to `NA`, no sieving (`2.0.0.9102`).** The default of 1 merged nothing, and terra 1.9-50 stops on a threshold below 2 ("a threshold < 2 is not meaningful"), so the event stopped at its sieve step. `NA` or a value below 2 now skips sieving, and the seral maps keep their unsuffixed names; 2 or more sieves them, into maps named `seralStageMap-sieve<N>_year<YYYY>.tif`: the suffix now comes before the year, because nrvtools reads the year from a `_year<YYYY>_` in each result's label, and the old name, `seralStageMap_year<YYYY>-sieve<N>.tif`, stopped the patch metrics.
 
-- `nationalReportingLayers` may name `Intact`, LandWebUtils' 2025 Intact Forest Landscapes, whose rows are labelled `SoF-2 primary forest`. Requires LandWebUtils 1.0.3.9057. Version 2.0.0.9041.
+* **nrvtools 0.5.2 or later is required (`2.0.0.9102`).** Its `patchStats()`, which the `pm` event calls, masks the vegetation-type map by the flammable map, as it did the stand-age map. Non-flammable pixels have no cohorts and so no vegetation type, so in practice the `pm` results do not change.
 
-- Requires LandWebUtils 1.0.3.9055 (`nationalReportingLayers()`). Version 2.0.0.9040.
+* **The `bc` event's current condition leaves out urban land (`2.0.0.9102`).** Its year-0 seral map was built from the first replicate's unmasked year-0 cohorts, so it counted urban land, imputed to forest in the simulation, as forest. With `LandTypeCC_reporting`, the map's urban pixels (class 17) are now set to NA, as `InitMulti()` does for the other year-0 maps, and the masked copy is written to `<outputPath>/_cc/<rep>/`. Without the layer, the map is not masked and `InitMulti()` warns, as before. The replicates' seral maps are not masked.
 
-- The century-block burn stability check reads burnSummaries' own per-block table (`burnSummaries_fireBlocks.csv`, found
-  through the registered outputs) instead of an `areaBurnedHa` column that only fireSense writes. With LandMine or scfm
-  fires the area burned was always 0, so the check always said "stable". `.burnBlockSeries()` is removed.
+* **Mode 'multi' finds each replicate's files by their year, however it is padded (`2.0.0.9102`).** Mode 'single' pads the year in its file names to the digits of the run's last year, but `InitMulti()` expected four-digit years, so it stopped on runs that end before year 1000 or after year 9999. The summary-time maps, the first replicate's year-0 maps and flammable map, and the year-0 pixel-group map of the `bc` and `st` events are now chosen from the files found by folder and year, as cohort files already were. Of several files of one folder and year, `InitMulti()`'s check and the first replicate's single files take the one padded to the digits of the last year of `simTimes`, else the first by name; a missing file is named with that padding. The analyses still read every copy of a summary-time map, as before, so copies left by an earlier run must be removed. The `bc` event finds its current-condition seral map by position rather than by a `_year0000` name. Parquet part folders stay `year=<YYYY>`. LandWeb's four-digit files are selected as before.
 
-- `st_nrvComparison.csv` and `lm_nrvComparison.csv` have a `tested` column (FALSE for a leading type that is 0 in the
-  current condition and the NRV), and `st_nrvComparison.csv` an integer `order` column (the order of the figure's rows).
-  New `csv/all/nrvInside.csv`: per polygon, `nTests`, `nInside` and `pctInside` over the tested rows of `lm` and `st`.
+* **The manual documents every event, parameter and output, and cites its methods (`2.0.0.9101`).** `NRV_summary.Rmd` says what each event computes and when it runs, what each parameter does and when to change it, which files a run writes, how the replicate and cohort files are found, and the methods behind the numbers, cited from `citations/references_NRV_summary.bib`. The bibliography and citation style now load, and rendering downloads and installs nothing. The metadata descriptions of the inputs `sppEquiv` (which ended in "NANA"), `studyAreaReporting` (needed in both modes), `flammableMap` and `reportingPolygons`, and of the parameters `reps` (the replicate ids, not their number), `simTimes` and `postprocessEvents` (`on` is a stub) are corrected. The module's behaviour is unchanged.
 
-- Stand-level (`st`) leading-type shares are now percent of the forested pixels, as in the annual series, not of all
-  reporting pixels; the forested share of the area is still reported as `forested`. `lead_*` values, ranges and
-  positions in `st*.csv` change; labels read "share of forested area (%)".
+* **The version jumps from 2.0.0.9047 to 2.0.0.9100 (`2.0.0.9100`).** PredictiveEcology/NRV_summary's `modsForFireSense` branch, a fork with different code, is at 2.0.0.9046. FOR-CAST's numbers now stay clear of its, so that a version string names the code of one fork only.
 
-- New `sofIndicators` (default `FALSE`, which changes nothing). With `TRUE`, the stand-level measures (`st`) gain three: `bigOld`, the share of the forest that is old and big-treed (in the
-  oldest age class, with biomass at least the `bigTreedQuantile` (0.75) quantile of the old forest's at the current
-  condition, a stand-in for site productivity); `youngRecent`, the share of the area younger than the
-  `recentFireYears` window (40 years); and `burnedRecent`, the share burned within it (simulated: the saved
-  `rstTimeSinceFire`; current condition: the NBAC fires of `recentFireYears`, 1985--2024), with a
-  `stand_disturbance` figure.
+* **SpaDES.core 3.2.1.9077 or later is required (`2.0.0.9100`).** From that version, `dirnamesFromSet()` names the replicate folders it returns by replicate id (PredictiveEcology/SpaDES.core#543), and `InitMulti()` keeps those names.
 
-- The stand-level measures are also reported for each unit of each national layer (below), in
-  `csv/st/<layer>/<unit>/` and `figures/st/<layer>/<unit>/`; the reporting area's own tables and figures are where they
-  were.
+* **`InitMulti()` names the replicate folders by replicate id (`2.0.0.9100`).** `allReps` and the first replicate's folder carry the ids as names, not positions: `rep01` is named "1", and with `reps = c(2, 5)` the folders are named "2" and "5", on disk and with an `outputsDF`. This replaces the `unname()` of `2.0.0.9046`. The folders are the same, and no name reaches a file, figure or message: the paths built from the folders drop it.
 
-- New `nationalReportingLayers` adds layers of `LandWebUtils::nationalReportingLayers()` (`Province`, `Ecozone`,
-  `Protected`, `BorealCaribou`), clipped to the reporting area, to the layers the analyses run on (the input
-  `reportingPolygons` is unchanged); `nationalReportingLayersPath`
-  says where they are downloaded. Layers in `standOnlyLayers` (default `Protected`) get the stand-level measures only,
-  not the landscape and patch metrics.
+* **When the `pm` or `bc` event will run, `InitMulti()` stops if the first replicate's flammable map is not among the files it found, naming the map (`2.0.0.9100`).** These two events read the map, which every run of mode 'single' saves at its last year. The files found are those on disk without an `outputsDF`, and only those it lists with one, so a map on disk that the `outputsDF` does not list also stops `InitMulti()`. The map is taken from them with `SpaDES.core::repFiles()`; before, its path was built, and a missing map stopped the event when it read it. Without `pm` or `bc`, the path is built as before. The other single files of the first replicate keep built paths: the year-0 `vegTypeMap` and `standAgeMap` (the `lm`, `pm`, `lw` and `st` events and the reporting-group maps read the `vegTypeMap`; only the urban mask and the per-class figures allow a missing one), the year-0 time since fire (burnSummaries' output, read by `lw` only), and the year-0 `pixelGroupMap` of the `bc` and `st` events. Their year-0 cohort files are chosen, as before, from the cohort files `InitMulti()` found.
 
-- With `sofIndicators = TRUE`, every `lm_nrvComparison.csv` and `st_nrvComparison.csv` has a `sofIndicator` column naming the State of the Forest
-  indicator a row speaks to (stateoftheforest.ca, "Missing Indicators Brief", 2026): `SoF-1 old growth` (`age_Old`,
-  `bigOld`), `SoF-3 protected areas` (the `Protected` layer), `SoF-5 boreal caribou` (`burnedRecent`, `youngRecent`, the
-  `BorealCaribou` layer) and `SoF-6 forest carbon` (`biomassTg`).
+* **LandWeb's outputs are found as before (`2.0.0.9100`).** On InterlakePlain (15 replicates, `.qs2` cohorts, no `outputsDF`, LandWeb's settings, `postprocessEvents = c("lm", "pm", "lw", "am")`), `InitMulti()` finds and selects the same files as `2.0.0.9047`, the flammable map included, and the 212 reporting-group maps it builds are byte-identical. Only `allReps` and the first replicate's folder differ, by their names.
 
-- Multi mode finds the analysis years of the saved files in the file names only. It matched them anywhere in the path,
-  so a run whose output folder held the digits of an analysis year (a temporary folder `.../file12a2820b...`)
-  summarised every saved year, year 0 included.
+* **On the `cc` figures, a unit named "NA" is no longer the missing unit (`2.0.0.9047`).** Rows were grouped into figures by `paste(layer, poly)`, which writes a missing unit and a unit named "NA" alike, so their rows shared one figure. The grouping key now keeps them apart; nothing is written differently otherwise.
 
-- Single mode registers each saved data file (cohortData, pixelGroupMap, standAgeMap, vegTypeMap, sppEquiv, sppColorVect,
-  speciesLayers, flammableMap) with the name of the object it holds and the function that saved it. `outputs(sim)` had
-  `NA` for the object name of all of them, so a replay could not load the archived files back as inputs.
+* **`.autocorrSummary()` no longer guesses the number of snapshots per replicate (`2.0.0.9047`).** The default, from the length of the NRV period and `summaryInterval`, ignored that the summary grid starts at `summaryPeriod[1]`. `nSnapshotsPerRep` is now required; the `autocorr` event already passed the exact count, so its results are unchanged.
 
-- The `lm` and `pm` time-series figures (`<poly> <metric>_ribbon.png` and the per-metric `<metric>_ribbon_p<n>.png` pages)
-  draw each replicate as its own thin grey line with the median over the replicates bold, as the stand-level figures
-  do, instead of a min--max band and mean line. File names are unchanged; the current condition and the shaded NRV
-  years are kept. The `bc` (`sspm`) figures keep their band: it spans patches, not replicates.
+* **Tests for the stop on a missing year-0 cohort file (`2.0.0.9047`).** The `st` event and the `bc` year-0 check stop with both formats' paths named when the current condition's cohort file is missing; this had no test. No change to the module.
 
-## Stand-level measures and the current condition against the NRV, in tables
+* **A cohort file is paired with its `pixelGroupMap` by replicate folder and year, however the `.qs2` year is padded (`2.0.0.9047`).** Mode 'multi' used to build the `.qs2` name from the `pixelGroupMap` name, so `cohortData_year700.qs2` beside `pixelGroupMap_year0700.tif` was not found and the `bc` and `st` events stopped. Now, among the cohort files `InitMulti()` found, the one of the same replicate folder and the same year (compared as a number) is used, by every site that chooses a cohort file. The one named as the caller names it is taken if it is among them, else the first by name, with a warning from `InitMulti()` when a folder and year have several. Parquet part files are still matched by their exact `year=<YYYY>` path. With both formats the parquet file still wins. Files padded as LandWeb's are (`cohortData_year0700.qs2`) are chosen as before.
 
-- New multi-mode postprocess event `"st"` (add it to `postprocessEvents`): at each summary time of each rep and for
-  the current condition, the share of forest in each age class, the forested share of the reporting area, the share
-  led by each vegetation type and the total tree biomass (Tg), from the saved snapshots. It writes
-  `csv/st/<studyArea>/st.csv`, `st_CC.csv` and `st_nrvComparison.csv`, draws `figures/st/<studyArea>/stand_age.png`,
-  `stand_leading.png` and `stand_biomass.png`, and the stability check tests these series too.
-- The `lm` event also writes `lm_nrvComparison.csv`: per metric the NRV range and mean, the current condition and
-  whether it is inside, above or below the range (what the current-condition overview figure draws).
-- Single mode, and so what each replicate writes, is unchanged.
-- New event `postprocess_cc` (scheduled with `lm` or `st`, after them) draws `figures/all/current_condition_all.png`: every metric of the `lm` and `st` groups in one panel, each metric's NRV range rescaled to 0-1 (0 = lowest, 1 = highest simulated value), the current condition coloured by its position; points beyond one range width are drawn at the limit with an arrow and their value. With several polygons there is one file each, `current_condition_all_<polygon>.png`. The `mid` column of `lm_nrvComparison.csv` and `st_nrvComparison.csv`, and the tick on the overview figures, is now the median over the NRV years of the per-time means (it was their mean). Stand rows run biomass, age classes young to old, forested share, leading types. `pm` writes no comparison table, so it is not on the figure. The per-group overview figures are kept.
-- The stand-level legends (`stand_age.png`, `stand_leading.png`, `stand_biomass.png`) name only the class ("Lodgepole pine"), on the right in as many columns as needed, so they are no longer cut off.
-- The `st` event also draws one figure per leading type, the mixed class included, `figures/st/<studyArea>/species/lead_<code>.png` (replicates thin, median bold, current condition, NRV years shaded), and `figures/st/<studyArea>/current_condition_overview.png`. The `lw` event pools the NRV years, so it has no series over simulation years.
-- The current condition is coloured by where it falls against the NRV range on the overview figures and the species figures: inside `#1b9e77`, below `#2166ac`, above `#7b3294`.
-- Stability pages are sized to the panels they hold (a last page with one panel was a full blank canvas), and the bold line is the median, not the mean.
+* **`cohortData` can be saved as a parquet dataset grouped by simulation year (opt-in), and mode 'multi' reads both formats (`2.0.0.9046`).** Mode 'single' still saves each replicate's `cohortData` (at the start, at each summary year and at the end) as `cohortData_year<YYYY>.qs2` by default, and saves and registers the same files as before. With the new parameter `cohortDataFormat = "parquet"`, it saves them with `nrvtools::write_cohort_parquet()` instead, as `cohortData/year=<YYYY>/part-0.parquet` in the replicate folder (FOR-CAST/NRV_summary#1). `cohortDataFormat` is `"qs2"` (default) or `"parquet"`; any other value stops `init`, in either mode. The `.qs2` files are about a quarter of the size and faster to write and read; parquet is an open format that other software reads, and the years of a replicate can be queried together with `arrow::open_dataset()` (the module documentation gives measurements). Mode 'multi' reads both formats with `nrvtools::read_cohort_data()`, so runs saved before this version are summarised as before. A cohort file counts when it was found (listed in the `outputsDF`, or on disk without one) and exists. `InitMulti()` takes a replicate and year as complete when a file of either format counts (the message for a missing one names both paths) and uses the parquet file when both do, with a warning that gives the number of such replicate-years and names up to three of their parquet files (neither file is removed). Without an `outputsDF`, it lists the `cohortData/` folder of every folder in `outputPath` (no other folder is listed further down) and keeps the part files of the replicates. Each `pixelGroupMap` is paired with the cohort file of the same folder and year; when the `bc` or `st` event, the two that read these pairs, will run, a `pixelGroupMap` without one stops `InitMulti()`, naming it. The reporting-group maps (`sppEquivColReporting`), the `bc` seral maps and the `st` event read either format and choose by the same rule, so all read the same file of a replicate and year; a missing year-0 (current-condition) cohort file, which `InitMulti()` does not check, stops them with both paths named.
 
-- Multi mode finds replicate folders named by the bare number (`.../370/16/`, as `SpaDES.project::pathBuild()` writes them), not only `rep16`: SpaDES.core >= 3.2.1.9057 (PredictiveEcology/SpaDES.core#515).
+* **nrvtools 0.5.0 or later is required (`2.0.0.9046`).** `write_cohort_parquet()` and `read_cohort_data()` are in 0.5.0.
 
-## Events scheduled once
+* **LandWeb's existing outputs are summarised as before (`2.0.0.9046`).** On InterlakePlain (15 replicates, `.qs2` cohorts, no `outputsDF`, LandWeb's settings), `InitMulti()` finds and selects the same files as `2.0.0.9045`, and the reporting-group maps it builds from the cohorts are byte-identical; `read_cohort_data()` returns the same table as `qs2::qs_read()` for each of the 120 cohort files.
 
-- In "single" mode `map_generators` and `save_single` were scheduled twice at the same time when the start, the start of the summary period, the end or a `timeSeriesTimes` year coincided (and again by the `summaryInterval` reschedule when it reached one of them). Each is now scheduled once per distinct time, which saves duplicate work and lets reruns reuse the cache.
+* **`InitMulti()` drops the names of `dirnamesFromSet()`'s result (`2.0.0.9046`).** PredictiveEcology/SpaDES.core#543 names the replicate folders it returns by replicate id; the folders are the same, and `InitMulti()` now gives the same `allReps` and first replicate folder with either version. Reversed in `2.0.0.9100`: the names are kept.
 
-## Input checks at first use
+* **`envelopeStyle = "lines"` draws the lm and pm envelopes as one line per replicate (`2.0.0.9045`).** The new parameter `envelopeStyle` is `"ribbon"` (default) or `"lines"`; any other value stops `init`. With `"lines"`, each lm and pm envelope figure (the per-subregion figures of both, and the lm per-metric pages; the pm per-metric pages are the per-class ones, which are unchanged) shows a thin grey line for each replicate under a bold line for their median, drawn by `nrvtools::plot_nrv_envelope(type = "lines")`; the file names stay `<subregion> <metric>_ribbon.png` and `<metric>_ribbon_p<N>.png`, and the caption says what the lines are. A patch-level metric's line is each replicate's mean over its patches, as in the per-class pages. The replicate values are read once per reporting layer and shared with the pm per-class pages, and their class codes are labelled as the envelope's are, so integer codes in an older aggregate match their panels. A layer whose aggregates hold no replicate values gets ribbons, and a message says so. The boxplot figures, the `bc` seral figures and the per-class pages are drawn the same in both styles, and the NRV shading still applies. With `"ribbon"` the figures are drawn as before.
 
-- Mode 'single' no longer fails in init when `cohortData`, `pixelGroupMap` etc. are not yet made by the vegetation
-  modules' init (cold cache); the objects are checked at the first `map_generators`, `save_single` or `annual_series`
-  event, with an error naming the missing ones.
-## Faster annual row
+* **Opt-in `cc` event: the lm and st metrics against the NRV, on one figure per unit (`2.0.0.9045`).** When `"cc"` is in `postprocessEvents` (not in the default; mode 'multi'), with `"lm"` or `"st"` in the same run, the event draws, for each reporting layer and unit, one figure with the current condition of the lm metrics and the stand-level (st) measures against their NRV ranges (the pm, lw and bc metrics are not on it), each range rescaled to 0-1: `figures/all/<layer>/<unit>.png`. Layer folders and unit files are named so that two names never share a file (`A B` and `A_B` get two) and none can leave `figures/all/`; the folder is emptied when the event runs and the `plot` event leaves it alone. The stand-level rows (from `st`) go on the figure of every unit named like the study area (`.studyAreaName`); with no such unit they have a figure of their own, `figures/all/<studyArea>/<studyArea>.png`. Age classes run from young to old, in the order of `ageClasses`. The event writes no table itself: with `"cc"` in the run, the lm event writes `csv/lm/<layer>/lm_nrvComparison.csv`. It runs after lm, st and autocorr and before the plot event.
 
-- The annual event takes the leading species per pixelGroup from `LandR::leadingByPixelGroup()` instead of
-  `LandR::vegTypeGenerator()` plus a join onto every cohort row and `!duplicated()`; the row is identical.
-  Needs the LandR with `leadingByPixelGroup()`.
+* **Opt-in `st` event: stand-level measures against the NRV (`2.0.0.9045`).** When `"st"` is in `postprocessEvents` (not in the default; mode 'multi'), the module reads the replicates' saved snapshots at each summary time and takes the share of the forest in each age class, the forested share of the area, the share of the area led by each type (the mixed class included) and the total biomass. It writes `csv/st/<studyArea>/st.csv`, `st_CC.csv` (the current condition) and `st_nrvComparison.csv` (whether the current condition is inside, above or below the NRV range), and figures in `figures/st/<studyArea>/` (`stand_age.png`, `stand_leading.png` (drawn only when some type leads at least 0.5% of the area, in the replicates or today), `stand_biomass.png`, `species/lead_<code>.png` and the paged `current_condition_overview_p<N>.png`), whose folder is emptied when the event runs. With `"lm"` in the same run, and `"st"` or `"cc"` among the events, `csv/lm/<layer>/lm_nrvComparison.csv` is also written, from the landscape-level rows. With `"stability"` in the same run, the stand series are tested too. Differences from the PredictiveEcology fork: the biomass sums forested cells only (urban-masked cells excluded), the last page of the overview draws only its own panels, a code shared by several `sppEquiv` rows is named by all of them, and the comparison table keeps landscape-level rows only.
 
-## Autocorrelation time sets the thinning of the snapshots
+* **nrvtools 0.4.0 or later is required (`2.0.0.9045`).** `plot_nrv_envelope(type = "lines")` is in 0.4.0.
 
-- New annual event (`recordAnnualSeries = TRUE`, the default; mode 'single') writes `annualSeries.csv` per rep: the
-  proportion of forest young and old, mean stand age, total biomass and the proportion led by each species, one
-  row per year, no rasters.
-- In mode 'multi' the new `postprocess_autocorr` event fits an exponential decay to each series over the NRV years
-  (phi = mean over reps of the lag-1 autocorrelation, tau = (1 + phi) / (1 - phi), with `ar1Misfit` checking the fit
-  against the empirical ACF at lags 1-50), reports the correlation r at lag `summaryInterval` (pooled, and the lowest
-  and highest rep) and the effective number of independent snapshots n (1 - r) / (1 + r). The recommended thinning
-  interval is the largest tau. Geyer's tau is kept as `tauGeyer` for comparison. Written to
-  `csv/autocorrelation/autocorrelation.csv` and `figures/autocorrelation/`; `autocorrMaxLag` (default 200 years)
-  is the longest lag shown.
+* **No default changes (`2.0.0.9045`).** With the defaults (`postprocessEvents = c("lm", "pm")`, `envelopeStyle = "ribbon"`), no event, file or figure is added or changed.
 
-## `nrvWindow`: the NRV is the last part of the summary period
+* **Annual landscape series and autocorrelation check, both opt-in (`2.0.0.9044`).** With `recordAnnualSeries = TRUE` (default `FALSE`; mode 'single'), each replicate writes `annualSeries.csv` for the reporting area: the proportion of forest young and old, the mean stand age, the total biomass and the proportion led by each species, one row per year (about 1,000 extra events per replicate). With `"autocorr"` in `postprocessEvents` (not in the default; mode 'multi'), the module takes each series' autocorrelation over the NRV years, around the mean of all replicates with the variance pooled over them, and writes `csv/autocorrelation/autocorrelation.csv` and `figures/autocorrelation/all/`: the autocorrelation time (that of the exponential decay with the lag-1 autocorrelation as its rate; no curve is fitted), the correlation between snapshots `summaryInterval` years apart, the effective number of independent snapshots and a recommended thinning interval. The estimates are lower bounds, because a short series biases the sample autocorrelation toward 0; the event says so when the NRV has fewer than 20 times the recommended thinning in years. If the replicates' means differ, the common mean errs toward more thinning. The longest lag is the largest of `autocorrMaxLag` (200 years), `summaryInterval` and 50, cut to the NRV years less one. The event says how many replicates it read, leaves out (with a warning that names the replicate) a file that does not cover the NRV years, and names the series it leaves out (missing from a replicate, constant, or with fewer than 3 values). Needs LandR 1.2.0.9054 or later (`leadingByPixelGroup()`). With the defaults, no event, file or figure is added.
 
-- `summaryPeriod` now defaults to the whole run, `c(start(sim), end(sim))` (it was `start + c(700, 1000)`),
-  and is the span summarised and shown in the time-series figures. **Breaking default**: set
-  `summaryPeriod = start(sim) + c(700L, 1000L)` for the old summary years.
-- New parameter `nrvWindow` (default 0.3, above 0 and at most 1): the NRV is the last `nrvWindow` fraction of
-  `summaryPeriod`, so a 1000-year run has the NRV of years 700-1000, as the old default did. The NRV range and
-  `current_condition_overview.png` use only the summary times in it (`.nrvPeriod()`). The LandWeb summaries (leading
-  species, large patches), which pool over summary years, also use only the NRV years.
-- Envelope figures show all of `summaryPeriod` and shade the NRV years ("shaded: NRV years"). The stability
-  check keeps its own `stabilityWindow`, also a fraction of `summaryPeriod`.
-- `.renderTasks()` now passes `.addNrvShading` to the detached figure renderer, as it does `.addCurrentCondition`; envelope figures failed with "could not find function" with `plotWorkers` of 1 and on workers.
+* **`nrvWindow`: the NRV can be the last part of `summaryPeriod` (`2.0.0.9043`).** `nrvWindow` is the fraction of `summaryPeriod` that counts as the natural range of variation (default 1, the whole period). The lw pooling, the pm by-class pages and the NRV shading use those years, and the shading is drawn only when `nrvWindow` is below 1. Reused aggregates are recomputed when the NRV years change; as existing lw aggregates carry no stamp of their years, the first run with `reuseAggregates = TRUE` after this update rebuilds them once, with the same results. `init` stops with a plain message when no summary time falls in the NRV years.
 
-## The NRV is the summary period; figures show real scales and full metric names
+* **Opt-in `stability` event (`2.0.0.9043`).** When `"stability"` is in `postprocessEvents`, the module tests each lm and pm metric series of the events run alongside it (and the burn series, read from burnSummaries' `burnSummaries_fireBlocks.csv`; a message says so if it is absent) for a trend, writes `csv/stability/all/stability.csv`, and draws paged figures with each page showing only its own series. New parameters: `stabilityAlpha`, `stabilityMinChange` and `stabilityWindow`. A message says so when the run has no `lm` or `pm` event; `init` warns when the stability window holds fewer than 3 summary times (e.g. the defaults, `summaryInterval = 100`), and the verdict then says that no series could be tested rather than that the run is long enough.
 
-- The NRV range (min, max and mean of the envelope) uses all times in `summaryPeriod` again, not only the
-  last `stabilityWindow` of it. `stabilityWindow` now only sets the span of the stability check; the
-  "shaded: the stability window, which defines the NRV" shading is removed from the envelope figures.
-- `current_condition_overview.png` is no longer rescaled to 0-1: one facet per metric on its own scale,
-  grey bar from the NRV minimum to maximum, a tick at the NRV median and a red dot at the current condition.
-- Figure titles, facets and axes show full metric names ("Aggregation index", "Mean patch area",
-  "Median stand age", ...) from one lookup; CSVs and file names keep the codes.
+* **Current-condition overview (`2.0.0.9043`).** When `"stability"` and `"lm"` are both in `postprocessEvents`, the stability event also draws where each lm metric's current condition sits against its NRV range, on each metric's own scale, up to 24 panels per page.
 
-## `timeSeriesTimes` default fits short runs
+* **LandWeb summaries are unchanged (`2.0.0.9043`).** LandWeb leaves `nrvWindow` at 1 and does not run `stability`. On WesternBoreal (15 replicates), all 192 lw CSVs are byte-identical to those of `2.0.0.9042`; the only new files are the `nrvYears.txt` stamps beside each layer's lw aggregates.
 
-- `timeSeriesTimes` now defaults to `NA`, resolved at init to `start + 601:650` when the run is that
-  long and to the last 50 years of the run otherwise. The fixed `start + 601:650` default made every run
-  shorter than 650 years stop with "timeSeriesTimes values are outside the range of simulation times".
-  An explicit value outside the run still stops.
+* **`vegTypeMap` is saved as INT1U, and a `timeSeriesTimes` year off the `summaryInterval` grid no longer starts a second chain (`2.0.0.9042`).** Every replicate's saved `vegTypeMap_year*.tif` is now 8-bit (it keeps its colour table; values are unchanged), and the run stops if a code of 255 or more would not fit (255 is the NA value of an 8-bit raster). A `timeSeriesTimes` year inside `summaryPeriod` but off the grid (e.g. 725 for `summaryPeriod = c(700, 1000)`, `summaryInterval = 50`) runs once and no longer schedules extra years (775, 825, ...).
 
-## Current condition on the figures; a stability check (multi mode)
+* **`timeSeriesTimes = NA` takes the default (`2.0.0.9042`).** The default is `start + 601:650` when the run is that long, otherwise the last 50 years of the run. An explicit `NA` used to stop `init` with a missing-value error.
 
-- The ribbon and boxplot figures of the landscape and patch metrics now draw the current condition as a
-  dashed red line labelled "current condition", and each landscape-metric layer gets
-  `current_condition_overview.png`: every metric with the NRV range, the NRV median and the current condition. The overview is saved through `SpaDES.core::Plots()`.
-- New event `postprocess_stability` asks whether the run is long enough: for each landscape metric, each
-  patch metric by class and the area burned per `summaryInterval` block (from burnSummaries'
-  `burnSummaries_fireSizes_allReps.csv`) it tests for a directional trend over the last
-  `stabilityWindow` (default 0.5) of `summaryPeriod`, Mann-Kendall on all reps pooled with the
-  Theil-Sen slope. A series is "still changing" when the trend is significant (`stabilityAlpha`, 0.05)
-  and the fitted change over the window is more than `stabilityMinChange` (0.10) of the series' range
-  within the window.
-  It writes `csv/stability/stability.csv` (metric, class, slope, p, change as % of range, flag), panels
-  of each series with the window shaded and the verdict in the title, a summary figure (both through
-  `Plots()`), and logs "N of M metrics still changing; consider a longer run".
+* **`mode = "multi"` can take the replicate files from an `outputsDF` input (`2.0.0.9041`).** `outputsDF` is a new optional input: a data.frame with a `file` column, such as the replicate simulations' `outputs(sim)` tables row-bound together. When it is supplied, `InitMulti()` reads those files, and the replicate folders (`rep1`, `rep2`, ..., which may lie outside `outputPath`) are found with `SpaDES.core::dirnamesFromSet()`. Without it, the replicates are the folders under `outputPath` as before (`rep01`, `rep02`, ...), and `rep01`-style folders now also work when an outputs table is given.
 
-## Multi mode: replicate counts and file locations
+* **`InitMulti()` checks the replicate files and the replicate count (`2.0.0.9041`).** Missing files are reported in both cases (with or without `outputsDF`; a file listed in `outputsDF` must also exist on disk), and the run stops if fewer replicates are found than the `reps` parameter asks for. The cohort, pixelGroup and map file filters now match on the file name, not on the whole path.
 
-- `InitMulti()` takes each file once from `outputsDF`. A file registered twice (the last year is saved
-  by the sim and again by the summary modules) repeated that replicate's row at that time, so
-  `n_reps` in the envelopes was above the number of reps (7 at the last year for 4 reps).
-- The files are sorted. `outputsDF` is in the order the files were saved, which differs between the
-  veg-type and stand-age maps, and the patch metrics pair the two by position (a veg-type map of one
-  year was analysed with the stand-age map of another).
-- The year-0 and flammable rasters are read from the directory the replicate's outputs are in, not
-  `<outputPath>/rep1`, which does not exist when `outputPath` ends in `_all`.
-- Removed the `browser()` call in `postprocess_fd`; the event now says it is not implemented.
-- `.planWithWorkers()` no longer passes `workers` to a sequential plan (it warned "unknown arguments").
-- Requires SpaDES.core >= 3.2.1.9001 (`dirnamesFromSet()`, `resolveSimYears()`, `padYears()`).
+* **`simTimes` defaults to the run's start and end (`2.0.0.9041`).** When `simTimes` is not set, `InitMulti()` takes it from the simulation's times (`SpaDES.core::resolveSimYears()`), so runs that start after year 0 find their year-0 rasters. A `simTimes` that is set is used as given.
 
-## Missing packages in `reqdPkgs` (`2.0.0.9025`)
+* **BC seral stages and the stand-age animation read the first replicate found (`2.0.0.9041`).** They no longer assume a folder called `rep01`.
 
-* `reqdPkgs` now lists `crayon`, `future` and `reproducible`, which the module's code uses.
+* **SpaDES.core 3.2.1.9057 or later is required (`2.0.0.9041`).** `InitMulti()` uses `dirnamesFromSet(leafOnly = FALSE)` and `resolveSimYears()`, relies on `dirnamesFromSet()` keeping zero-padded folders such as `rep01` (from 3.2.1.9038), and on its bare-number folder fallback (`1/`, `2/`; from 3.2.1.9057).
 
-## `vegLeadingProportion` default from options
+* **LandWeb multi-mode summaries are unchanged (`2.0.0.9041`).** For LandWeb (`rep01` folders, no `outputsDF`), `InitMulti()` selects the same files as before (checked on one study area's outputs).
 
-- `vegLeadingProportion` now defaults to `LandR::leadingSpeciesProp()` (option
-  `LandR.leadingSpeciesProp`, which takes `LandR.mixedwoodProp`, 0.75, unless set), so the
-  leading-species threshold is set once for every module and LandR function instead of being
-  hard-coded per module. **The default changes from 0.8 to 0.75**, which changes vegetation type
-  maps. Requires LandR >= 1.2.0.9024 (PredictiveEcology/LandR#234).
+* `NRV_summary.md` shows the module's events, the objects each reads and writes, and a figure per event, generated from the code (needs SpaDES.core 3.2.1.9068 or later; older versions leave them out).
+
+* **A run shorter than 650 years gets a time series (`2.0.0.9040`).** The default `timeSeriesTimes` is the last 50 years of the run when the run ends before year 650, and years 601 to 650 otherwise.
+
+* **A study area with no tree species is skipped (`2.0.0.9040`).** If `sppEquiv` holds no tree species, the module summarises and saves nothing and says so in a message.
+
+* **Each summary year is summarised once (`2.0.0.9040`).** Year 1000 was summarised and saved twice; every summary time now gets one summary and one save.
+
+* **Inputs from another module's init are accepted (`2.0.0.9040`).** In `mode = "single"` the inputs are checked at the first summary event rather than at init, so a module loaded after NRV_summary can supply them; a missing input is reported by name, all at once.
+
+* **`InitMulti()` matches analysis years and replicate folders exactly (`2.0.0.9040`).** In `mode = "multi"`, a year is read from the `_year<YYYY>.` in a file name and a replicate from a whole folder name, so digits elsewhere in a path no longer select every year, and a folder elsewhere in the path that contains a replicate's name (e.g. `rep01_old`) or a run of 100 or more replicates (`rep10` matching `rep100`) no longer selects the wrong files. Auxiliary `.aux.xml` files are no longer read as cohort or pixel-group files. On LandWeb's WesternBoreal outputs (15 replicates, years 0 to 1000) it selects the same files as before, so its multi-mode summaries are unchanged.
+
+* **The module declares every package it calls (`2.0.0.9040`).** `arrow`, `crayon`, `future`, `reproducible` and `rlang` are added to `reqdPkgs`, and `pemisc` requires 0.0.4.9016 or later.
 
 * **A vegetation type absent from a snapshot has no leading proportion there (`2.0.0.9036`).** `leadingProp` is the share of a type's own forest in each age class, which has no value (0 of 0 ha) where the type is absent, so the `lw` zero rows (`lw_zeros.parquet`) no longer fill it: the leading-proportion boxplots and CSVs summarise the replicate-years in which the type leads. The area metrics (`leadingShare`, large-patch counts and areas) keep their zeros, and a type absent today has no current-condition `leadingProp`. **This changes the leading-proportion boxplots and CSVs** wherever a type is absent from some replicate-years (in LandWeb's WesternAlbertaUpland, fir in all 10 tenures).
 
@@ -306,10 +219,6 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
   where `landscapeMetrics` read the CC VTM before `patchMetrics` wrote it (a standalone run errored
   with `file does not exist: .../vegTypeMap_year0.tif`), and (b) the un-wired `"CC SAM"` dependency.
   The CC file paths are resolved once in `InitMulti`.
-
-## Stability check ignores patch-level rows
-
-- The stability series reader kept the patch-level rows of the pm aggregates (one per patch), so a series had many values per rep and time and the check failed. It now keeps only the landscape and class levels (`.seriesLevels()`).
 
 # NRV_summary 2.0.0
 

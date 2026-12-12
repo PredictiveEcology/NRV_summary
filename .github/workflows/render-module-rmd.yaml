@@ -1,7 +1,8 @@
 ## Thin caller. The job itself lives in PredictiveEcology/actions, so the pins
 ## for install-spatial-deps, install-Require, install-SpaDES and install-Rmd-pkgs
 ## live there too and move once, instead of being frozen into every module
-## repository on the day it was created.
+## repository on the day it was created. It commits the rendered NRV_summary.md and the
+## module's event-flow figures (figures/NRV_summary_eventFlow.png, figures/NRV_summary_io_*.png).
 ##
 ## https://github.com/PredictiveEcology/actions/blob/main/.github/workflows/render-module-rmd.yaml
 
@@ -10,16 +11,12 @@ name: Render module Rmd
 on:
   pull_request:
     branches:
-      - main
-      - master
       - development
-      - modsForFireSense
+      - main
   push:
     branches:
-      - main
-      - master
       - development
-      - modsForFireSense
+      - main
     paths:
       - .github/workflows/render-module-rmd.yaml
       - NRV_summary.Rmd
@@ -38,5 +35,5 @@ jobs:
     uses: PredictiveEcology/actions/.github/workflows/render-module-rmd.yaml@main
     with:
       module: NRV_summary
-      ## The old file installed these beyond the called workflow's default set.
-      extra-apt: libfribidi-dev libharfbuzz-dev libuv1-dev
+      ## The old workflow installed this beyond the called workflow's set (fs needs it).
+      extra-apt: libuv1-dev
