@@ -2,6 +2,10 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
+- Bug fix: one NRV year with no value (NA) no longer blanks a metric's NRV range in the
+  `*_nrvComparison.csv` tables and figures; such years are skipped. A metric with no value in any
+  NRV year now has no row, instead of a row of NAs. From FOR-CAST/NRV_summary's `.nrvRange()`.
+
 - Bug fix, `mode = "single"`: a `timeSeriesTimes` year inside `summaryPeriod` but off the
   `summaryInterval` grid started its own `map_generators` chain (e.g. 2621 gave 2721, 2821,
   2921), building maps that were never saved. Only grid years reschedule now. Saved files are

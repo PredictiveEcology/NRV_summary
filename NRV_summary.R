@@ -7,7 +7,7 @@ defineModule(sim, list(
     person(c("Alex", "M."), "Chubaty", email = "achubaty@for-cast.ca", role = c("aut"))
   ),
   childModules = character(0),
-  version = list(NRV_summary = "2.1.0.9101"),
+  version = list(NRV_summary = "2.1.0.9102"),
   timeframe = as.POSIXlt(c(NA, NA)),
   timeunit = "year",
   citation = list("citation.bib"),
@@ -2453,12 +2453,19 @@ plotFun <- function(sim) {
 .nrvMidLabel <- "NRV median"
 
 ## The NRV range of each poly x metric: smallest min, largest max and median of the mean, over the
-## times of `period` (the NRV years). `env` has poly, metric, time, mean, min and max.
+## times of `period` (the NRV years). `env` has poly, metric, time, mean, min and max. A time with no
+## value (NA) is skipped, so one NA year does not blank the range; no times with a value give no row.
 .nrvRange <- function(env, period) {
   env <- env[env$time >= min(period) & env$time <= max(period), , drop = FALSE]
+  env <- env[!(is.na(env$min) & is.na(env$max) & is.na(env$mean)), , drop = FALSE]
+  if (!nrow(env)) {
+    return(data.frame(poly = character(0), metric = character(0), lo = numeric(0), hi = numeric(0),
+                      mid = numeric(0)))
+  }
   byMetric <- split(env, paste(env$poly, env$metric, sep = "\r"))
   do.call(rbind, lapply(byMetric, function(e) {
-    data.frame(poly = e$poly[1L], metric = e$metric[1L], lo = min(e$min), hi = max(e$max), mid = stats::median(e$mean))
+    data.frame(poly = e$poly[1L], metric = e$metric[1L], lo = min(e$min, na.rm = TRUE),
+               hi = max(e$max, na.rm = TRUE), mid = stats::median(e$mean, na.rm = TRUE))
   }))
 }
 

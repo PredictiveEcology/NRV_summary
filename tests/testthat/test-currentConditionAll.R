@@ -85,6 +85,16 @@ test_that("the NRV mid is the median over the NRV years, not the mean", {
   expect_equal(.nrvRange(env, c(700, 1000))$mid, 2) ## the mean would be 4; time 0 is outside the NRV years
 })
 
+test_that("an NRV year with no value does not blank the range", {
+  ## e.g. a metric that is NA in one replicate-year; the other NRV years still give the range
+  env <- data.frame(poly = "E", metric = "a", time = c(700, 800, 900),
+                    mean = c(1, NA, 3), min = c(0, NA, 2), max = c(2, NA, 5))
+  nrv <- .nrvRange(env, c(700, 1000))
+  expect_equal(c(nrv$lo, nrv$hi, nrv$mid), c(0, 5, 2))
+  ## no NRV years with a value: no rows, not an error
+  expect_identical(nrow(.nrvRange(env[2L, ], c(700, 1000))), 0L)
+})
+
 test_that("the NRV tick is labelled median on the combined and the per-group figures", {
   expect_identical(.nrvMidLabel, "NRV median")
   cc <- data.frame(poly = "ELF", metric = "ai", mean = 11)
