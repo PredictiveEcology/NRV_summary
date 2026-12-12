@@ -241,6 +241,17 @@ defineModule(sim, list(
     defineParameter("standOnlyLayers", "character", "Protected", NA, NA,
                     paste("(FireSense) national reporting layers summarised only by the FireSense stand-level",
                           "measures, not by the landscape and patch metrics.")),
+    defineParameter("landscapeMap", "character", "vegType", c("vegType", "forest"), NA,
+                    paste("(mode = 'multi'; FireSense) the map of the 'lm' event: 'vegType' (the module's",
+                          "landscapeMetrics()) or 'forest' (forest / non-forest maps from the saved stand-age maps,",
+                          "non-forest being a stand age below `fragmentationAgeThreshold` or no cohorts; only the",
+                          "forest class is reported, as `forest_<metric>`, e.g. `forest_ed` with",
+                          "`landscapeMetricFuns = \"lsm_c_ed\"`). See R/fireSense_forestMaps.R.")),
+    defineParameter("landscapeMetricFuns", "character", unlist(nrvtools::default_landscape_metrics()), NA, NA,
+                    paste("(FireSense) with `landscapeMap = \"forest\"`, the landscapemetrics functions passed as",
+                          "`funList` to `nrvtools::nrv_metrics_landscape()`.")),
+    defineParameter("fragmentationAgeThreshold", "numeric", 20, 0, NA,
+                    paste("(FireSense) with `landscapeMap = \"forest\"`: a stand age (years) below this is non-forest.")),
     ## ---- end of FireSense parameters ----
     defineParameter(".plots", "character", "screen", NA, NA,
                     "Used by `SpaDES.core::Plots`, which can be optionally used here."),
@@ -495,7 +506,11 @@ doEvent.NRV_summary <- function(sim, eventTime, eventType) {
       sim <- plotFun(sim) ## plotFun() registers the PNGs, so its sim must be kept
     },
     postprocess_lm = {
-      sim <- landscapeMetrics(sim) ## TODO: warning: Number of classes must be >= 3, IJI = NA.
+      sim <- if (identical(P(sim)$landscapeMap, "forest")) {
+        fireSenseForestMetrics(sim) ## FireSense hook, see R/fireSense_forestMaps.R
+      } else {
+        landscapeMetrics(sim) ## TODO: warning: Number of classes must be >= 3, IJI = NA.
+      }
     },
     postprocess_pm = {
       sim <- patchMetrics(sim)
