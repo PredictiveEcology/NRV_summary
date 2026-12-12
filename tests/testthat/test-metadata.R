@@ -49,7 +49,8 @@ test_that("the module declares no output objects", {
 ## the parameters of the FireSense additions (R/fireSense_*.R), kept in one block of defineModule()
 fireSenseParams <- c("nationalReportingLayers", "nationalReportingLayersPath", "sofIndicators", "standOnlyLayers",
                      "landscapeMap", "landscapeMetricFuns", "fragmentationAgeThreshold",
-                     "standGroupsCol", "standTopSpecies", "bigTreedQuantile", "recentFireYears")
+                     "standGroupsCol", "standTopSpecies", "bigTreedQuantile", "recentFireYears",
+                     "regionFolders", "regionLayer", "regionUnits")
 
 test_that("parameters are the expected names", {
   md <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)

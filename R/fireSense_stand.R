@@ -351,6 +351,7 @@ fireSenseStandMetrics <- function(sim) {
     .recordComparison("st", cmp, poly) ## the columns of the module's own, which the cc event binds
   }
   cmp$tested <- .fsNrvTested(cmp)
+  cmp <- cmp[c(setdiff(names(cmp), "label"), "label")] ## the column order of the earlier FireSense tables
   cmp$order <- .fsStandOrder(cmp$metric, cmp$label, ageClasses)
   if (isTRUE(P(sim)$sofIndicators)) cmp$sofIndicator <- .fsSofIndicator(cmp$metric, layer)
 
