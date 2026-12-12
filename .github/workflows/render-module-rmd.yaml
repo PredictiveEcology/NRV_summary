@@ -1,7 +1,8 @@
 ## Thin caller. The job itself lives in PredictiveEcology/actions, so the pins
 ## for install-spatial-deps, install-Require, install-SpaDES and install-Rmd-pkgs
 ## live there too and move once, instead of being frozen into every module
-## repository on the day it was created.
+## repository on the day it was created. It commits the rendered NRV_summary.md and the
+## module's event-flow figures (figures/NRV_summary_eventFlow.png, figures/NRV_summary_io_*.png).
 ##
 ## https://github.com/PredictiveEcology/actions/blob/main/.github/workflows/render-module-rmd.yaml
 

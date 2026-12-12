@@ -2,6 +2,14 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
+- Merged FOR-CAST/NRV_summary@development (2.1.0.9006) so the next merge starts from there. The
+  module code, tests and Rmd are this branch's: FOR-CAST's versions of the features first written
+  here (stand measures, stability, current condition, autocorrelation, NRV window, InitMulti and
+  others) are superseded by ours, and its other changes are not taken in this commit. Brought in:
+  the event-flow figures, the citation file, README as a link to the module's .md, and small
+  workflow and .gitignore changes. Version 2.1.0.9100, above both branches, as FOR-CAST keeps its
+  own numbers.
+
 - The inputs, parameters and outputs tables of `NRV_summary.Rmd` are drawn with
   `SpaDES.docs::moduleTable()` (SpaDES.docs 0.6.6 or later). In a PDF they continue across
   pages with their header repeated, in place of a single float that was cut off at the bottom
