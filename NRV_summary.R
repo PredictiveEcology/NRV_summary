@@ -98,9 +98,7 @@ defineModule(sim, list(
                                  "and less than `vegLeadingProportion` of it. See `LandR::vegTypeMapGenerator`.")),
     defineParameter("mode", "character", "single", NA, NA,
                     paste("use 'single' to run part of a simulation;",
-                          "use 'multi' to run as part of postprocessing multiple runs;",
-                          "(FireSense) use 'region' to combine the stand-level tables that 'multi' runs of several",
-                          "ELFs wrote for the units of one reporting layer (see `regionFolders`, R/fireSense_region.R).")),
+                          "use 'multi' to run as part of postprocessing multiple runs.")),
     defineParameter("nrvWindow", "numeric", 1, 0, 1,
                     paste("the NRV is the last fraction of `summaryPeriod` (1, the default, is all of it;",
                           "0.3 is the last 30%: with the default `summaryPeriod`, years 910-1000). Must be above 0 and",
@@ -272,17 +270,6 @@ defineModule(sim, list(
                     paste("(FireSense, with `standGroupsCol` and `sofIndicators`) the observed fire years (NBAC) of",
                           "the current condition of `burnedRecent`; their number is also the window of `burnedRecent`",
                           "and `youngRecent` in the simulations.")),
-    defineParameter("regionFolders", "character", NA_character_, NA, NA,
-                    paste("(mode = 'region'; FireSense) the report folders of the ELFs to combine: each has",
-                          "`postprocess/csv/st/<regionLayer>/<unit>/` with units.csv, from a 'multi' run with the",
-                          "FireSense stand measures (`standGroupsCol`). Replicate i of each must have used the same",
-                          "climate years; when their age-class cutoffs differ, `age_*` and `bigOld` are left out.")),
-    defineParameter("regionLayer", "character", NA_character_, NA, NA,
-                    paste("(mode = 'region'; FireSense) the reporting layer whose units are combined across",
-                          "`regionFolders`, e.g. \"ONBoreal\"; written to `csv/st/<regionLayer>/<unit>/`, and to",
-                          "`csv/st/<regionLayer>/<regionLayer>/` for the whole layer.")),
-    defineParameter("regionUnits", "character", NA_character_, NA, NA,
-                    paste("(mode = 'region'; FireSense) the units of `regionLayer` to combine; NA is every unit found.")),
     ## ---- end of FireSense parameters ----
     defineParameter(".plots", "character", "screen", NA, NA,
                     "Used by `SpaDES.core::Plots`, which can be optionally used here."),
@@ -428,8 +415,6 @@ doEvent.NRV_summary <- function(sim, eventTime, eventType) {
           mod$reportingCells <- NULL
           sim <- scheduleEvent(sim, start(sim), "NRV_summary", "annual_series", .last())
         }
-      } else if (P(sim)$mode == "region") {
-        sim <- fireSenseRegionInit(sim) ## FireSense hook, see R/fireSense_region.R
       } else if (P(sim)$mode == "multi") {
         stopifnot(!is.null(sim$reportingPolygons))
 
@@ -570,9 +555,6 @@ doEvent.NRV_summary <- function(sim, eventTime, eventType) {
       } else {
         standMetrics(sim)
       }
-    },
-    postprocess_region = {
-      sim <- fireSenseRegionMetrics(sim) ## FireSense hook, see R/fireSense_region.R
     },
     postprocess_cc = {
       sim <- currentConditionAll(sim)

@@ -211,44 +211,13 @@ test_that("standGroupsCol NA (the default) runs the module's own stand measures"
   expect_false(file.exists(file.path(pp, "csv", "st", "ELF", "units.csv")))
 })
 
-## ---- nrvInside.csv and the `tested` column (R/fireSense_nrvInside.R) -------------------------------------
-
-test_that("a comparison row is a test unless a cover type or species is 0 today and in the NRV", {
-  cmp <- data.frame(metric = c("biomass_A", "lead_Mixed", "biomassTg", "lead_Conifer"),
-                    current = c(0, 0, 0, 5), hi = c(0, 0, 0, 5))
-  expect_identical(fsFn(".fsNrvTested")(cmp), c(FALSE, FALSE, TRUE, TRUE))
-})
-
-test_that("nrvInside counts the tests inside the NRV range, per polygon and group", {
-  cmp <- data.frame(poly = c("A", "A", "A", "A", "B"), group = c("landscape", "landscape", "stand", "stand", "stand"),
-                    position = c("inside", "above", "inside", "below", "inside"),
-                    tested = c(TRUE, TRUE, TRUE, FALSE, TRUE))
-  d <- fsFn(".fsNrvInside")(cmp)
-  expect_identical(names(d), c("poly", "group", "nTests", "nInside", "pctInside"))
-  expect_equal(d$nTests, c(2L, 1L, 1L))
-  expect_equal(d$pctInside, c(50, 100, 100))
-})
-
-test_that("the st event writes nrvInside.csv and the tested column", {
-  pp <- fsStandRun()
-  cmp <- readSt(pp, "ELF", "st_nrvComparison.csv")
-  expect_type(cmp$tested, "logical")
-  expect_identical(cmp$tested, !(grepl("^(lead|biomass)_", cmp$metric) & cmp$current == 0 & cmp$hi == 0))
-  d <- utils::read.csv(file.path(pp, "csv", "all", "nrvInside.csv"))
-  expect_identical(d$poly, "ELF")
-  expect_identical(d$group, "stand")
-  expect_equal(d$nTests, sum(cmp$tested))
-})
-
-test_that("with the lm event too, nrvInside.csv has both groups and the lm table its tested column", {
+test_that("the lm event with forest maps and the st event run together", {
   withr::local_options(reproducible.useCache = FALSE)
   pp <- fsStandRun(list(postprocessEvents = c("st", "lm"), landscapeMap = "forest", landscapeMetricFuns = "lsm_c_ed"),
                    events = c("init", "postprocess_lm", "postprocess_st"))
-  d <- utils::read.csv(file.path(pp, "csv", "all", "nrvInside.csv"))
-  expect_setequal(d$group, c("landscape", "stand"))
   lm <- utils::read.csv(file.path(pp, "csv", "lm", "ELFlayer", "lm_nrvComparison.csv"))
   expect_identical(lm$metric, "forest_ed")
-  expect_type(lm$tested, "logical")
+  expect_true(file.exists(file.path(pp, "csv", "st", "ELF", "units.csv")))
 })
 
 test_that("total biomass counts the forested pixels only (urban: no stand age, but cohorts)", {

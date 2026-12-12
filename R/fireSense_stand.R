@@ -10,9 +10,9 @@
 ## - with `sofIndicators`: `bigOld` (big-treed old forest), `youngRecent` and `burnedRecent` (the last
 ##   `recentFireYears` years), and a `sofIndicator` column;
 ## - the same tables and figures for each unit of each reporting layer (csv/st/<layer>/<unit>/), with units.csv,
-##   the unit's area and forested area, that mode = "region" combines across ELFs (R/fireSense_region.R);
+##   the unit's area and forested area, that fireSense_summary's region mode combines across ELFs;
 ## - `reportingWeights`: a unit's pixels weighted by how much of each belongs to this ELF's report;
-## - the `tested` and `order` columns of st_nrvComparison.csv, and nrvInside.csv (R/fireSense_nrvInside.R).
+## - the `order` column of st_nrvComparison.csv.
 ## It reads the same snapshots and writes the same files and figure names as standMetrics(), and sets
 ## mod$standSeries and the recorded "st" comparison the stability and cc events read.
 
@@ -100,7 +100,6 @@ fireSenseStandMetrics <- function(sim) {
     pngs <- c(pngs, .fsStandZoneOutputs(sim, in_z(series), in_z(ccRows), z$layer, z$poly, isSA, nRecent,
                                         .fsUnitWeights(in_z(series), in_z(ccRows), unitHa)))
   }
-  .fsAnnotateComparisons(sim) ## nrvInside.csv and the lm tables' `tested` (R/fireSense_nrvInside.R)
   invisible(registerOutputs(pngs, sim))
 }
 
@@ -237,7 +236,7 @@ fireSenseStandMetrics <- function(sim) {
   pmin(pmax(w, 0), 1)
 }
 
-## The weights that combine a unit's stand tables with those of the same unit in other ELFs (mode = "region"):
+## The weights that combine a unit's stand tables with those of the same unit in other ELFs (fireSense_summary):
 ## per rep and time (rep "CC", time NA: the current condition), the unit's area and its forested area in ha.
 ## `series` and `cc` have rep, time, metric, value; `forested` is the % of the unit area.
 .fsUnitWeights <- function(series, cc, unitHa) {
@@ -352,8 +351,6 @@ fireSenseStandMetrics <- function(sim) {
     mod$standSeries <- series ## for the stability check, when it runs in the same run
     .recordComparison("st", cmp, poly) ## the columns of the module's own, which the cc event binds
   }
-  cmp$tested <- .fsNrvTested(cmp)
-  cmp <- cmp[c(setdiff(names(cmp), "label"), "label")] ## the column order of the earlier FireSense tables
   cmp$order <- .fsStandOrder(cmp$metric, cmp$label, ageClasses)
   if (isTRUE(P(sim)$sofIndicators)) cmp$sofIndicator <- .fsSofIndicator(cmp$metric, layer)
 
