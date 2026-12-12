@@ -44,3 +44,54 @@ test_that("distinct times are all kept", {
   expect_identical(timesOf(ev, "map_generators"), c(0, 2, 5, 10))
   expect_identical(timesOf(ev, "save_single"), c(0, 2, 5, 10))
 })
+
+## A short mode = "single" run on a 2 x 2 landscape (two species, year-0 cohorts); returns the
+## completed events.
+runSchedule <- function(timeSeriesTimes) {
+  crs <- "EPSG:3400"
+  rtm <- terra::rast(nrows = 2, ncols = 2, xmin = 0, xmax = 500, ymin = 0, ymax = 500, crs = crs)
+  spp <- c("Pice_gla", "Popu_tre")
+  sppEquiv <- LandR::sppEquivalencies_CA
+  sppEquiv <- sppEquiv[sppEquiv[["LandR"]] %in% spp, ]
+  speciesLayers <- c(terra::rast(rtm, vals = c(60L, 60L, 100L, 0L)),
+                     terra::rast(rtm, vals = c(40L, 40L, 0L, 100L)))
+  names(speciesLayers) <- spp
+  out <- withr::local_tempdir()
+  sim <- suppressMessages(suppressWarnings(SpaDES.core::simInitAndSpades(
+    times = list(start = 0, end = 30),
+    params = stats::setNames(list(list(
+      mode = "single", summaryPeriod = c(10, 30), summaryInterval = 10,
+      timeSeriesTimes = timeSeriesTimes, ccStandAgeSource = "cohortData",
+      recordAnnualSeries = FALSE, .plots = NA, .useCache = FALSE
+    )), moduleName),
+    modules = moduleName,
+    objects = list(
+      cohortData = data.table::data.table(
+        pixelGroup = c(1L, 1L, 2L, 3L),
+        speciesCode = factor(c("Pice_gla", "Popu_tre", "Pice_gla", "Popu_tre"), levels = spp),
+        age = c(80L, 40L, 150L, 20L),
+        B = c(6000L, 2000L, 9000L, 1500L)
+      ),
+      pixelGroupMap = terra::rast(rtm, vals = c(1L, 1L, 2L, 3L)),
+      speciesLayers = speciesLayers,
+      sppEquiv = sppEquiv,
+      sppColorVect = LandR::sppColors(sppEquiv, "LandR", newVals = "Mixed", palette = "Accent"),
+      studyAreaReporting = terra::as.polygons(terra::ext(rtm), crs = crs),
+      flammableMap = terra::rast(rtm, vals = 1L)
+    ),
+    paths = utils::modifyList(testPaths, list(outputPath = out))
+  )))
+  cmp <- as.data.frame(SpaDES.core::completed(sim))
+  cmp$eventTime <- as.numeric(cmp$eventTime)
+  cmp
+}
+
+test_that("a timeSeriesTimes year off the summaryInterval grid is a one-off, not a second chain", {
+  ## 15 is inside summaryPeriod but not on 10, 20, 30: it runs once and reschedules nothing, so 25
+  ## never appears (FOR-CAST/NRV_summary@42e6b29)
+  cmp <- runSchedule(timeSeriesTimes = c(5, 15))
+  for (type in c("map_generators", "save_single")) {
+    times <- cmp$eventTime[cmp$eventType == type]
+    expect_identical(sort(times), c(0, 5, 10, 15, 20, 30), info = type)
+  }
+})

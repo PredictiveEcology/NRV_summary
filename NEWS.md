@@ -2,6 +2,11 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
+- Bug fix, `mode = "single"`: a `timeSeriesTimes` year inside `summaryPeriod` but off the
+  `summaryInterval` grid started its own `map_generators` chain (e.g. 2621 gave 2721, 2821,
+  2921), building maps that were never saved. Only grid years reschedule now. Saved files are
+  unchanged; runs are faster. From FOR-CAST/NRV_summary@42e6b29.
+
 - Merged FOR-CAST/NRV_summary@development (2.1.0.9006) so the next merge starts from there. The
   module code, tests and Rmd are this branch's: FOR-CAST's versions of the features first written
   here (stand measures, stability, current condition, autocorrelation, NRV window, InitMulti and

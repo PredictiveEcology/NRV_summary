@@ -7,7 +7,7 @@ defineModule(sim, list(
     person(c("Alex", "M."), "Chubaty", email = "achubaty@for-cast.ca", role = c("aut"))
   ),
   childModules = character(0),
-  version = list(NRV_summary = "2.1.0.9100"),
+  version = list(NRV_summary = "2.1.0.9101"),
   timeframe = as.POSIXlt(c(NA, NA)),
   timeunit = "year",
   citation = list("citation.bib"),
@@ -434,8 +434,10 @@ doEvent.NRV_summary <- function(sim, eventTime, eventType) {
       }
 
       nextTime <- time(sim) + P(sim)$summaryInterval
-      ## times scheduled by init are not scheduled a second time here
-      if (time(sim) >= P(sim)$summaryPeriod[1] && time(sim) < P(sim)$summaryPeriod[2] && !nextTime %in% mod$initTimes) {
+      ## times scheduled by init are not scheduled a second time here; only the summaryInterval grid
+      ## reschedules, so a timeSeriesTimes year off the grid is a one-off, not a second chain
+      if (time(sim) %in% mod$analysesOutputsTimes &&
+          time(sim) >= P(sim)$summaryPeriod[1] && time(sim) < P(sim)$summaryPeriod[2] && !nextTime %in% mod$initTimes) {
         sim <- scheduleEvent(sim, nextTime, "NRV_summary", "map_generators", .last())
       }
     },
