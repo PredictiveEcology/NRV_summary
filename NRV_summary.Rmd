@@ -732,6 +732,18 @@ nrvtools [@R-nrvtools] holds the metric, summary, autocorrelation and figure fun
 Before version 2.0.0.9102, mode 'multi' expected the summary-time maps of each replicate with four-digit years (`pixelGroupMap_year0700.tif`), while mode 'single' pads the year to the digits of the run's last year, so `init` reported the maps of a run that ends before year 1000 or after year 9999 as missing.
 It now finds each file by its year, however padded (see [Finding the replicates' files](#finding-the-replicates-files)).
 
+## FireSense additions (`R/fireSense_*.R`)
+
+This copy of the module is the `modsForFireSense` branch of PredictiveEcology/NRV_summary.
+It is FOR-CAST/NRV_summary@development plus the outputs FireSense reports, kept in their own files under `R/` (SpaDES.core reads them into the module after `NRV_summary.R`).
+Their parameters are a block of their own in `defineModule()`, and with their defaults the module behaves as FOR-CAST's.
+`NRV_summary.R` calls them from five lines, each marked `## FireSense hook`:
+
+- `R/fireSense_sof.R`, after `InitMulti()`: the national reporting layers (`nationalReportingLayers`) join `reportingPolygons`, and `sofIndicators` writes `csv/sof/Intact/intact_extent.csv`.
+- `R/fireSense_forestMaps.R`, in `postprocess_lm` with `landscapeMap = "forest"`: the landscape metrics (`landscapeMetricFuns`, e.g. forest edge density) of forest / non-forest maps made from the stand-age maps.
+- `R/fireSense_stand.R`, in `postprocess_st` with `standGroupsCol` set: cover types as shares of the forested area, species biomass shares, the State of the Forest measures, the same tables for each unit of each reporting layer (with `units.csv`), and `reportingWeights`. It also writes `csv/all/nrvInside.csv` and the `tested` column (`R/fireSense_nrvInside.R`).
+- `R/fireSense_region.R`, the init branch and the `postprocess_region` event of `mode = "region"`: one NRV per unit of a reporting layer, combined across several ELFs' reports.
+
 ## Links to other modules
 
 In mode 'single', NRV_summary loads after Biomass_core (its `loadOrder`), which supplies `cohortData`, `pixelGroupMap`, `speciesLayers` and `sppColorVect`; `standAgeMap` comes from Biomass_borealDataPrep.
