@@ -7,7 +7,7 @@ defineModule(sim, list(
     person(c("Alex", "M."), "Chubaty", email = "achubaty@for-cast.ca", role = c("aut"))
   ),
   childModules = character(0),
-  version = list(NRV_summary = "2.1.0.9104"),
+  version = list(NRV_summary = "2.1.0.9105"),
   timeframe = as.POSIXlt(c(NA, NA)),
   timeunit = "year",
   citation = list("citation.bib"),
@@ -3625,6 +3625,16 @@ regionMetrics <- function(sim) {
   as.data.frame(d)
 }
 
+## `r`, after checking that its codes fit an INT1U file: below 255, which is that type's NA value.
+.checkByteCodes <- function(r) {
+  top <- max(terra::minmax(r, compute = TRUE)["max", ], na.rm = TRUE)
+  if (is.finite(top) && top >= 255) {
+    stop("NRV_summary: vegTypeMap codes must be below 255 to be saved as INT1U; 255 is its NA value",
+         " (the largest code is ", top, ").", call. = FALSE)
+  }
+  invisible(r)
+}
+
 ## The files a single-mode run saves at this time (see the save_single event), each registered with
 ## the name of the object it holds so a replay can load it back as that input.
 .saveSingle <- function(sim) {
@@ -3659,7 +3669,8 @@ regionMetrics <- function(sim) {
     sim <- registerOutputs(f_standAgeMap, sim, objectName = "standAgeMap", fun = "terra::writeRaster")
 
     f_vegTypeMap <- file.path(outputPath(sim), paste0("vegTypeMap_year", padYear, ".tif"))
-    terra::writeRaster(mod$vegTypeMap, f_vegTypeMap, datatype = "INT2U", overwrite = TRUE)
+    ## INT1U keeps the colour table (INT2U drops it, with a warning); the codes are few
+    terra::writeRaster(.checkByteCodes(mod$vegTypeMap), f_vegTypeMap, datatype = "INT1U", overwrite = TRUE)
     sim <- registerOutputs(f_vegTypeMap, sim, objectName = "vegTypeMap", fun = "terra::writeRaster")
   }
 

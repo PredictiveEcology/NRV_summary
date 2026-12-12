@@ -2,6 +2,11 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
+- `mode = "single"` saves `vegTypeMap_year<YYYY>.tif` as INT1U (was INT2U): the files keep
+  their colour table, are about 30% smaller, and the writeRaster warning is gone. The values are
+  the same. A code of 255 or more (INT1U's NA value) stops the run. From
+  FOR-CAST/NRV_summary@42e6b29.
+
 - Bug fix, `bc`: `sieveThresh` defaults to `NA` (no sieving), and a value below 2 skips sieving.
   The old default of 1 merged nothing, and terra 1.9-50 stops on a threshold below 2, so `bc`
   stopped with its default parameters. 2 or more sieves into `-sieve<N>` maps as before. FireSense

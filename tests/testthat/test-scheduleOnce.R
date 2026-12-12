@@ -47,7 +47,7 @@ test_that("distinct times are all kept", {
 
 ## A short mode = "single" run on a 2 x 2 landscape (two species, year-0 cohorts); returns the
 ## completed events.
-runSchedule <- function(timeSeriesTimes) {
+runSchedule <- function(timeSeriesTimes, out = withr::local_tempdir()) {
   crs <- "EPSG:3400"
   rtm <- terra::rast(nrows = 2, ncols = 2, xmin = 0, xmax = 500, ymin = 0, ymax = 500, crs = crs)
   spp <- c("Pice_gla", "Popu_tre")
@@ -56,7 +56,6 @@ runSchedule <- function(timeSeriesTimes) {
   speciesLayers <- c(terra::rast(rtm, vals = c(60L, 60L, 100L, 0L)),
                      terra::rast(rtm, vals = c(40L, 40L, 0L, 100L)))
   names(speciesLayers) <- spp
-  out <- withr::local_tempdir()
   sim <- suppressMessages(suppressWarnings(SpaDES.core::simInitAndSpades(
     times = list(start = 0, end = 30),
     params = stats::setNames(list(list(
@@ -94,4 +93,23 @@ test_that("a timeSeriesTimes year off the summaryInterval grid is a one-off, not
     times <- cmp$eventTime[cmp$eventType == type]
     expect_identical(sort(times), c(0, 5, 10, 15, 20, 30), info = type)
   }
+})
+
+test_that("a saved year's vegTypeMap is INT1U and keeps its colour table", {
+  ## INT2U dropped the colour table, with a writeRaster warning (FOR-CAST/NRV_summary@42e6b29)
+  out <- withr::local_tempdir()
+  runSchedule(timeSeriesTimes = 5, out = out)
+  f <- list.files(out, "^vegTypeMap_year[0-9]+\\.tif$", full.names = TRUE)
+  expect_gt(length(f), 0L)
+  for (x in f) {
+    r <- terra::rast(x)
+    expect_identical(terra::datatype(r), "INT1U", info = x)
+    expect_true(terra::has.colors(r), info = x)
+  }
+})
+
+test_that("a vegTypeMap code of 255 or more cannot be saved as INT1U", {
+  r <- terra::rast(nrows = 1, ncols = 2, vals = c(1L, 255L))
+  expect_error(.checkByteCodes(r), "below 255")
+  expect_silent(.checkByteCodes(terra::rast(nrows = 1, ncols = 2, vals = c(1L, NA))))
 })
