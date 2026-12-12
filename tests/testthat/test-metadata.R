@@ -26,6 +26,7 @@ test_that("inputs are the expected names and classes", {
       "outputsDF"            = "data.frame",
       "pixelGroupMap"        = "SpatRaster",
       "reportingPolygons"    = "list",
+      "reportingWeights"     = "SpatRaster", ## FireSense (R/fireSense_stand.R)
       "speciesLayers"        = "SpatRaster",
       "sppColorVect"         = "character",
       "sppColorVectReporting" = "character",
@@ -47,7 +48,8 @@ test_that("the module declares no output objects", {
 
 ## the parameters of the FireSense additions (R/fireSense_*.R), kept in one block of defineModule()
 fireSenseParams <- c("nationalReportingLayers", "nationalReportingLayersPath", "sofIndicators", "standOnlyLayers",
-                     "landscapeMap", "landscapeMetricFuns", "fragmentationAgeThreshold")
+                     "landscapeMap", "landscapeMetricFuns", "fragmentationAgeThreshold",
+                     "standGroupsCol", "standTopSpecies", "bigTreedQuantile", "recentFireYears")
 
 test_that("parameters are the expected names", {
   md <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)

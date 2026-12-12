@@ -252,6 +252,24 @@ defineModule(sim, list(
                           "`funList` to `nrvtools::nrv_metrics_landscape()`.")),
     defineParameter("fragmentationAgeThreshold", "numeric", 20, 0, NA,
                     paste("(FireSense) with `landscapeMap = \"forest\"`: a stand age (years) below this is non-forest.")),
+    defineParameter("standGroupsCol", "character", NA_character_, NA, NA,
+                    paste("(FireSense) when set, the `st` event reports the FireSense stand-level measures",
+                          "(R/fireSense_stand.R): the column of `sim$sppEquiv` that groups the simulated species into",
+                          "the cover types reported (e.g. \"Type\": Conifer, Deciduous, and Mixed), `lead_<type>`",
+                          "being the share of the forested area each leads; also `biomass_<species>`, per-unit tables",
+                          "of each reporting layer with units.csv, and `reportingWeights`. NA: the module's own",
+                          "standMetrics().")),
+    defineParameter("standTopSpecies", "integer", 3L, NA, NA,
+                    paste("(FireSense, with `standGroupsCol`) the `standTopSpecies` species with the largest share of",
+                          "the biomass in the current condition get a `biomass_<species>` measure; NA keeps all.")),
+    defineParameter("bigTreedQuantile", "numeric", 0.75, 0, 1,
+                    paste("(FireSense, with `standGroupsCol` and `sofIndicators`) a stand is big-treed old forest",
+                          "(`bigOld`) when it is in the oldest age class and its biomass is at least this quantile of",
+                          "the biomass of the oldest class in the current condition.")),
+    defineParameter("recentFireYears", "integer", c(1985L, 2024L), NA, NA,
+                    paste("(FireSense, with `standGroupsCol` and `sofIndicators`) the observed fire years (NBAC) of",
+                          "the current condition of `burnedRecent`; their number is also the window of `burnedRecent`",
+                          "and `youngRecent` in the simulations.")),
     ## ---- end of FireSense parameters ----
     defineParameter(".plots", "character", "screen", NA, NA,
                     "Used by `SpaDES.core::Plots`, which can be optionally used here."),
@@ -287,6 +305,11 @@ defineModule(sim, list(
                  desc = "Required in single mode."),
     expectsInput("reportingPolygons", "list",
                  desc = "reporting polygons for post-processing (required with `mode = 'multi'`)"),
+    expectsInput("reportingWeights", "SpatRaster",
+                 desc = paste("(FireSense, optional) a weight from 0 to 1 per pixel on the grid of `pixelGroupMap`: how",
+                              "much of the pixel belongs to this run's report, for an ELF whose reporting area overlaps",
+                              "its neighbours'. With `standGroupsCol`, the stand-level measures of each unit of a",
+                              "reporting layer are weighted by it (see R/fireSense_stand.R).")),
     expectsInput("speciesLayers", "SpatRaster",
                  desc = "initial percent cover raster layers used for simulation."),
     expectsInput("sppColorVect", "character",
@@ -527,7 +550,11 @@ doEvent.NRV_summary <- function(sim, eventTime, eventType) {
       message("Ontario NRV metrics are not yet fully implemented.")
     },
     postprocess_st = {
-      sim <- standMetrics(sim)
+      sim <- if (!is.na(P(sim)$standGroupsCol)) {
+        fireSenseStandMetrics(sim) ## FireSense hook, see R/fireSense_stand.R
+      } else {
+        standMetrics(sim)
+      }
     },
     postprocess_cc = {
       sim <- currentConditionAll(sim)
