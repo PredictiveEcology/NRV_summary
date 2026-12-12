@@ -7,7 +7,7 @@ defineModule(sim, list(
     person(c("Alex", "M."), "Chubaty", email = "achubaty@for-cast.ca", role = c("aut"))
   ),
   childModules = character(0),
-  version = list(NRV_summary = "2.0.0.9050"),
+  version = list(NRV_summary = "2.0.0.9051"),
   timeframe = as.POSIXlt(c(NA, NA)),
   timeunit = "year",
   citation = list("citation.bib"),
@@ -298,7 +298,7 @@ defineModule(sim, list(
 ## event types
 #   - type `init` is required for initialization
 
-doEvent.NRV_summary = function(sim, eventTime, eventType) {
+doEvent.NRV_summary <- function(sim, eventTime, eventType) {
   ## The vegetation objects come from other modules, whose init may run after this one: check them at
   ## the first event that uses them (all scheduled .last()), not in init.
   if (eventType %in% c("map_generators", "save_single", "annual_series") && !isTRUE(mod$inputsChecked)) {
@@ -1636,8 +1636,10 @@ makeAnimation <- function(sim) {
   yrs <- yrs[ord]
 
   ## age-class reclassification + colours (RdYlGn young -> old, matching v2's brewer.pal).
-  ## `ageClassCutOffs` are the LOWER bound of each class (length == n); the final class
-  ## runs to +Inf so old stands are never dropped.
+  ## standAgeMap is rounded down to the decade (40 means 40-49 years), so here a class starts at its
+  ## cutoff (right = FALSE). The lw summaries bin integer time since fire with each cutoff in the class
+  ## below (40 is Young, 41 Immature; nrvtools:::.age_class_raster()); for decade values this is the
+  ## closest match. The final class runs to +Inf so old stands are never dropped.
   cutoffs <- P(sim)$ageClassCutOffs
   n <- length(cutoffs)
   ageClasses <- P(sim)$ageClasses[seq_len(n)]
