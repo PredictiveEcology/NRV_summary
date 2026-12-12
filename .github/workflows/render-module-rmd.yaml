@@ -13,10 +13,12 @@ on:
     branches:
       - development
       - main
+      - modsForFireSense
   push:
     branches:
       - development
       - main
+      - modsForFireSense
     paths:
       - .github/workflows/render-module-rmd.yaml
       - NRV_summary.Rmd

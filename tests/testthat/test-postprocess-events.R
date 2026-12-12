@@ -15,7 +15,7 @@ test_that("'fd' and unknown events stop, naming the values at fault", {
 })
 
 test_that("no module code calls browser()", {
-  src <- file.path(moduleRoot, paste0(moduleName, ".R"))
-  skip_if_not(file.exists(src), "module source not found")
-  expect_false("browser" %in% all.names(parse(src, keep.source = FALSE)))
+  src <- moduleSources()
+  skip_if_not(file.exists(src[1L]), "module source not found")
+  for (f in src) expect_false("browser" %in% all.names(parse(f, keep.source = FALSE)), label = basename(f))
 })

@@ -2,15 +2,15 @@
 
 ## A module function, with `mod` bound to `modEnv`. In CI the tests run against the package
 ## rendition (convertToPackage()), where the functions are in the namespace but `mod` is not; run
-## by hand from the module, they are parsed out of <module>.R (with source references if
+## by hand from the module, they are parsed out of <module>.R and R/*.R (with source references if
 ## `keepSource`, as an installed package or a parsed module keeps them).
 moduleFn <- function(name, modEnv, keepSource = FALSE) {
   fn <- get0(name, mode = "function")
   if (is.null(fn)) {
-    src <- file.path(moduleRoot, paste0(moduleName, ".R"))
-    skip_if_not(file.exists(src), "module source not found")
+    src <- moduleSources()
+    skip_if_not(file.exists(src[1L]), "module source not found")
     defs <- new.env(parent = globalenv())
-    for (x in parse(src, keep.source = keepSource)) {
+    for (x in unlist(lapply(src, parse, keep.source = keepSource))) {
       if (is.call(x) && identical(x[[1L]], as.name("<-")) && is.call(x[[3L]]) &&
             identical(x[[3L]][[1L]], as.name("function"))) {
         eval(x, defs)
@@ -22,6 +22,12 @@ moduleFn <- function(name, modEnv, keepSource = FALSE) {
   e$mod <- modEnv
   environment(fn) <- e
   fn
+}
+
+## The module's source files: <module>.R, then R/*.R in the order SpaDES.core reads them.
+moduleSources <- function() {
+  c(file.path(moduleRoot, paste0(moduleName, ".R")),
+    dir(file.path(moduleRoot, "R"), pattern = "\\.[Rr]$", full.names = TRUE))
 }
 
 ## The objects of a small mode = "single" run: two species on a 2 x 2 landscape, with the year-0
