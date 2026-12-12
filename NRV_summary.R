@@ -7,7 +7,7 @@ defineModule(sim, list(
     person(c("Alex", "M."), "Chubaty", email = "achubaty@for-cast.ca", role = c("aut"))
   ),
   childModules = character(0),
-  version = list(NRV_summary = "2.1.0.9102"),
+  version = list(NRV_summary = "2.1.0.9103"),
   timeframe = as.POSIXlt(c(NA, NA)),
   timeunit = "year",
   citation = list("citation.bib"),
@@ -2785,6 +2785,18 @@ currentConditionAll <- function(sim) {
 ## the window the check looks at: the last `stabilityWindow` of the summary period
 .stabilityWindow <- function(sim) .lastFraction(P(sim)$summaryPeriod, P(sim)$stabilityWindow)
 
+## `series` as the check tests it: a burn block not wholly inside `window` gets no value (NA, which
+## .trendStability() skips), so only those inside count; burnSummaries' block b covers the years
+## (b, b + width], the width being the blocks' spacing (0 for one block). The other series are
+## unchanged (.trendStability() keeps their times inside the window). The figures keep every value.
+.stabilityTestSeries <- function(series, window) {
+  burn <- series$kind == "burn"
+  bt <- sort(unique(series$time[burn]))
+  width <- if (length(bt) > 1L) min(diff(bt)) else 0
+  series$value[burn & !(series$time >= window[1L] & series$time + width <= window[2L])] <- NA
+  series
+}
+
 ## Panels of each series over time (reps as thin lines, median in bold), the window shaded, and the
 ## verdict in each panel title; `page` of `nPages` panels sets.
 .stabilityPanels <- function(data, window, page = 1L, ncol = 4L, nrow = 3L) {
@@ -2830,7 +2842,8 @@ stabilityCheck <- function(sim) {
     return(invisible(sim))
   }
   window <- .stabilityWindow(sim)
-  res <- .trendStability(series, .stabilityKeys, window, P(sim)$stabilityAlpha, P(sim)$stabilityMinChange)
+  res <- .trendStability(.stabilityTestSeries(series, window), .stabilityKeys, window,
+                         P(sim)$stabilityAlpha, P(sim)$stabilityMinChange)
 
   d <- reproducible::checkPath(file.path(.ppRoot(sim), "csv", "stability"), create = TRUE)
   f_csv <- file.path(d, "stability.csv")

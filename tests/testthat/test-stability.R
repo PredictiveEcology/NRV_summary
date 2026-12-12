@@ -95,6 +95,20 @@ test_that("the burn series is burnSummaries' own block table, found through the 
   expect_identical(.trendStability(g, "metric", c(500, 1000))$flag, "still changing")
 })
 
+test_that("the stability test counts only the burn blocks wholly inside its window", {
+  ## burnSummaries' block b covers the years (b, b + width]: in a window ending at 950 the block of 900
+  ## (901-1000) runs past it and is not tested; a block before the window is not either. Other series
+  ## keep every time in the window.
+  burn <- data.frame(kind = "burn", rep = rep(1:2, each = 11), time = rep(seq(0, 1000, 100), 2), value = 1)
+  lm <- data.frame(kind = "lm", rep = 1L, time = seq(0, 1000, 100), value = 1)
+  s <- .stabilityTestSeries(rbind(burn, lm), c(500, 950))
+  expect_identical(sort(unique(s$time[s$kind == "burn" & !is.na(s$value)])), c(500, 600, 700, 800))
+  expect_identical(s$value[s$kind == "lm"], lm$value)
+  ## the burn series is still a row of the result, tested on the 4 blocks
+  s$metric <- s$kind
+  expect_identical(.trendStability(s, "metric", c(500, 950))$nTimes, c(4L, 5L))
+})
+
 test_that("the stability series keep landscape and class rows, not one row per patch", {
   g <- expand.grid(rep = 1:2, time = c(0, 100))
   raw <- rbind(

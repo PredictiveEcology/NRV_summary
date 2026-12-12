@@ -2,6 +2,12 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
+- Bug fix, stability: the burn series is tested only on the burnSummaries blocks that lie wholly
+  inside the stability window. A block that started inside the window but ran past its end was
+  counted. With FireSense's settings (window ending at the end of the run) no block runs past it, so
+  `stability.csv` is expected to be unchanged. The figures still show every block. After
+  FOR-CAST/NRV_summary@ed9230d.
+
 - Bug fix: one NRV year with no value (NA) no longer blanks a metric's NRV range in the
   `*_nrvComparison.csv` tables and figures; such years are skipped. A metric with no value in any
   NRV year now has no row, instead of a row of NAs. From FOR-CAST/NRV_summary's `.nrvRange()`.
