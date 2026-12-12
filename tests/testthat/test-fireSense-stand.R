@@ -76,6 +76,7 @@ test_that("weighted pieces combine to the unit: weights per pixel and the unit's
 ## 4 x 4 pixels of 6.25 ha, one pixel group each, two reps with snapshots at years 0 and 100; the left half is a
 ## `Protected` unit, `ELFlayer` the whole reporting area. Returns the postprocess folder.
 fsStandRun <- function(params = list(), species = rep("Pice_mar", 16), objects = list(), env = parent.frame(),
+                       events = c("init", "postprocess_st"),
                        sppEquiv = data.table::data.table(LandR = unique(species), Type = "Conifer")) {
   r0 <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 1000, ymin = 0, ymax = 1000, crs = "EPSG:3978")
   out <- withr::local_tempdir(.local_envir = env)
@@ -121,7 +122,7 @@ fsStandRun <- function(params = list(), species = rep("Pice_mar", 16), objects =
                      reportingPolygons = list(ELFlayer = sq("ELFlayer"), Protected = sq("Protected")),
                      studyAreaReporting = sq("ELFlayer"), sppEquiv = sppEquiv), objects)
   )
-  suppressWarnings(SpaDES.core::spades(sim, events = list(NRV_summary = c("init", "postprocess_st")), debug = FALSE))
+  suppressWarnings(SpaDES.core::spades(sim, events = list(NRV_summary = events), debug = FALSE))
   file.path(out, "postprocess")
 }
 
@@ -208,4 +209,44 @@ test_that("standGroupsCol NA (the default) runs the module's own stand measures"
   cc <- readSt(pp, "ELF", "st_CC.csv")
   expect_true("lead_Pice_mar" %in% cc$metric) ## the module's own: per vegetation-type code
   expect_false(file.exists(file.path(pp, "csv", "st", "ELF", "units.csv")))
+})
+
+## ---- nrvInside.csv and the `tested` column (R/fireSense_nrvInside.R) -------------------------------------
+
+test_that("a comparison row is a test unless a cover type or species is 0 today and in the NRV", {
+  cmp <- data.frame(metric = c("biomass_A", "lead_Mixed", "biomassTg", "lead_Conifer"),
+                    current = c(0, 0, 0, 5), hi = c(0, 0, 0, 5))
+  expect_identical(fsFn(".fsNrvTested")(cmp), c(FALSE, FALSE, TRUE, TRUE))
+})
+
+test_that("nrvInside counts the tests inside the NRV range, per polygon and group", {
+  cmp <- data.frame(poly = c("A", "A", "A", "A", "B"), group = c("landscape", "landscape", "stand", "stand", "stand"),
+                    position = c("inside", "above", "inside", "below", "inside"),
+                    tested = c(TRUE, TRUE, TRUE, FALSE, TRUE))
+  d <- fsFn(".fsNrvInside")(cmp)
+  expect_identical(names(d), c("poly", "group", "nTests", "nInside", "pctInside"))
+  expect_equal(d$nTests, c(2L, 1L, 1L))
+  expect_equal(d$pctInside, c(50, 100, 100))
+})
+
+test_that("the st event writes nrvInside.csv and the tested column", {
+  pp <- fsStandRun()
+  cmp <- readSt(pp, "ELF", "st_nrvComparison.csv")
+  expect_type(cmp$tested, "logical")
+  expect_identical(cmp$tested, !(grepl("^(lead|biomass)_", cmp$metric) & cmp$current == 0 & cmp$hi == 0))
+  d <- utils::read.csv(file.path(pp, "csv", "all", "nrvInside.csv"))
+  expect_identical(d$poly, "ELF")
+  expect_identical(d$group, "stand")
+  expect_equal(d$nTests, sum(cmp$tested))
+})
+
+test_that("with the lm event too, nrvInside.csv has both groups and the lm table its tested column", {
+  withr::local_options(reproducible.useCache = FALSE)
+  pp <- fsStandRun(list(postprocessEvents = c("st", "lm"), landscapeMap = "forest", landscapeMetricFuns = "lsm_c_ed"),
+                   events = c("init", "postprocess_lm", "postprocess_st"))
+  d <- utils::read.csv(file.path(pp, "csv", "all", "nrvInside.csv"))
+  expect_setequal(d$group, c("landscape", "stand"))
+  lm <- utils::read.csv(file.path(pp, "csv", "lm", "ELFlayer", "lm_nrvComparison.csv"))
+  expect_identical(lm$metric, "forest_ed")
+  expect_type(lm$tested, "logical")
 })

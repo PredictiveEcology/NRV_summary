@@ -12,7 +12,7 @@
 ## - the same tables and figures for each unit of each reporting layer (csv/st/<layer>/<unit>/), with units.csv,
 ##   the unit's area and forested area, that mode = "region" combines across ELFs (R/fireSense_region.R);
 ## - `reportingWeights`: a unit's pixels weighted by how much of each belongs to this ELF's report;
-## - the `order` column of st_nrvComparison.csv.
+## - the `tested` and `order` columns of st_nrvComparison.csv, and nrvInside.csv (R/fireSense_nrvInside.R).
 ## It reads the same snapshots and writes the same files and figure names as standMetrics(), and sets
 ## mod$standSeries and the recorded "st" comparison the stability and cc events read.
 
@@ -100,6 +100,7 @@ fireSenseStandMetrics <- function(sim) {
     pngs <- c(pngs, .fsStandZoneOutputs(sim, in_z(series), in_z(ccRows), z$layer, z$poly, isSA, nRecent,
                                         .fsUnitWeights(in_z(series), in_z(ccRows), unitHa)))
   }
+  .fsAnnotateComparisons(sim) ## nrvInside.csv and the lm tables' `tested` (R/fireSense_nrvInside.R)
   invisible(registerOutputs(pngs, sim))
 }
 
@@ -349,6 +350,7 @@ fireSenseStandMetrics <- function(sim) {
     mod$standSeries <- series ## for the stability check, when it runs in the same run
     .recordComparison("st", cmp, poly) ## the columns of the module's own, which the cc event binds
   }
+  cmp$tested <- .fsNrvTested(cmp)
   cmp$order <- .fsStandOrder(cmp$metric, cmp$label, ageClasses)
   if (isTRUE(P(sim)$sofIndicators)) cmp$sofIndicator <- .fsSofIndicator(cmp$metric, layer)
 
