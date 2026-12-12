@@ -45,33 +45,40 @@ test_that("the module declares no output objects", {
   expect_equal(NROW(md$outputObjects), 0L)
 })
 
+## the parameters of the FireSense additions (R/fireSense_*.R), kept in one block of defineModule()
+fireSenseParams <- c("nationalReportingLayers", "nationalReportingLayersPath", "sofIndicators", "standOnlyLayers")
+
 test_that("parameters are the expected names", {
   md <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)
   expect_identical(
     sort(md$parameters$paramName),
-    c(
+    sort(c(
       ".plotInitialTime", ".plotInterval", ".plots", ".seed", ".studyAreaName",
       ".useCache", "ageClassCutOffs", "ageClasses", "ageClassMaxAge", "autocorrMaxLag", "ccStandAgeSource",
       "cohortDataFormat", "envelopeStyle", "mixedType",
       "mode", "nrvWindow", "nrvWorkers", "patchDirections", "plotWorkers", "postprocessEvents", "recordAnnualSeries", "reps",
       "reuseAggregates", "sieveThresh", "simTimes", "sppEquivCol", "sppEquivColReporting", "stabilityAlpha",
       "stabilityMinChange", "stabilityWindow", "summaryInterval",
-      "summaryPeriod", "timeSeriesTimes", "vegLeadingProportion"
-)
+      "summaryPeriod", "timeSeriesTimes", "vegLeadingProportion",
+      ## FireSense (R/fireSense_*.R)
+      fireSenseParams
+))
   )
 })
 
 test_that("every namespace the module calls is in reqdPkgs", {
-  src <- file.path(moduleRoot, paste0(moduleName, ".R"))
-  skip_if_not(file.exists(src), "module source not found")
+  src <- moduleSources() ## NRV_summary.R and R/*.R
+  skip_if_not(file.exists(src[1L]), "module source not found")
   md <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)
   declared <- unlist(md$reqdPkgs)
   declared <- sub("^.*/", "", declared) ## owner/
   declared <- sub("@.*$", "", declared) ## @ref
   declared <- trimws(sub("\\(.*$", "", declared)) ## (>= x)
 
-  pd <- utils::getParseData(parse(src, keep.source = TRUE))
-  called <- unique(pd$text[pd$token == "SYMBOL_PACKAGE"])
+  called <- unique(unlist(lapply(src, function(f) {
+    pd <- utils::getParseData(parse(f, keep.source = TRUE))
+    pd$text[pd$token == "SYMBOL_PACKAGE"]
+  })))
   called <- setdiff(
     called,
     c("base", "stats", "utils", "tools", "methods", "grDevices", "graphics", "parallel")

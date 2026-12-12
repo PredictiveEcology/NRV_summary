@@ -19,7 +19,7 @@ defineModule(sim, list(
     "RColorBrewer", "reproducible", "rlang", "sf", "terra", "tidyterra",
     ## 1.2.0.9054: leadingByPixelGroup() (the annual series, `recordAnnualSeries`); 1.2.0.9024: leadingSpeciesProp()
     "PredictiveEcology/LandR@development (>= 1.2.0.9054)",
-    "PredictiveEcology/LandWebUtils@development (>= 1.0.3.9045)", ## sppEquiv_groups(), recode_cohorts()
+    "PredictiveEcology/LandWebUtils@development (>= 1.1.1)", ## sppEquiv_groups(), recode_cohorts(); nationalReportingLayers(), top_species() (FireSense)
     ## 0.2.10 floor, not 0.2.7: the LandWeb#118 tenure x sub-region crossings mint refCodes of the
     ## form <kind>_<slug> whose subregion names themselves contain "_", and nrvtools < 0.2.10 aborts
     ## calculatePatchMetrics()/calculatePatchMetricsSeral()/nrv_metrics_landscape() on those with
@@ -225,6 +225,23 @@ defineModule(sim, list(
                           "Default: `LandR::leadingSpeciesProp()`, i.e. option `LandR.leadingSpeciesProp`,",
                           "which takes `LandR.mixedwoodProp` (0.75) unless set. Setting it in one place",
                           "moves every module and LandR function together.")),
+    ## ---- FireSense parameters (R/fireSense_*.R); the defaults leave the module's behaviour unchanged ----
+    defineParameter("nationalReportingLayers", "character", character(0), NA, NA,
+                    paste("(mode = 'multi'; FireSense) layers of `LandWebUtils::nationalReportingLayers()` to add",
+                          "to `reportingPolygons`, by `NAME_SHORT`: any of 'Province', 'Ecozone', 'Protected',",
+                          "'BorealCaribou', 'Intact' and 'Intact2000' (intact forest in 2025 and 2000; with",
+                          "`sofIndicators`, csv/sof/Intact/intact_extent.csv gives its loss). Each is clipped to",
+                          "`studyAreaReporting`.")),
+    defineParameter("nationalReportingLayersPath", "character", NA_character_, NA, NA,
+                    paste("(FireSense) where the national layers are downloaded; `NA` is `inputPath(sim)`.")),
+    defineParameter("sofIndicators", "logical", FALSE, NA, NA,
+                    paste("(FireSense) the State of the Forest indicator outputs: intact_extent.csv, the stand-level",
+                          "measures `bigOld`, `youngRecent` and `burnedRecent`, and the `sofIndicator` column of",
+                          "the nrvComparison tables. FALSE writes none of them.")),
+    defineParameter("standOnlyLayers", "character", "Protected", NA, NA,
+                    paste("(FireSense) national reporting layers summarised only by the FireSense stand-level",
+                          "measures, not by the landscape and patch metrics.")),
+    ## ---- end of FireSense parameters ----
     defineParameter(".plots", "character", "screen", NA, NA,
                     "Used by `SpaDES.core::Plots`, which can be optionally used here."),
     defineParameter(".plotInitialTime", "numeric", start(sim), NA, NA,
@@ -373,6 +390,7 @@ doEvent.NRV_summary <- function(sim, eventTime, eventType) {
 
         .checkPostprocessEvents(P(sim)$postprocessEvents)
         sim <- InitMulti(sim)
+        sim <- fireSenseInitMulti(sim) ## FireSense hook, see R/fireSense_sof.R
 
         if ("am" %in% tolower(P(sim)$postprocessEvents)) {
           sim <- scheduleEvent(sim, end(sim), "NRV_summary", "animation", .last())
