@@ -2,6 +2,11 @@ Known issues: <https://github.com/FOR-CAST/NRV_summary/issues>
 
 # NRV_summary (development version)
 
+- Bug fix, `bc`: `sieveThresh` defaults to `NA` (no sieving), and a value below 2 skips sieving.
+  The old default of 1 merged nothing, and terra 1.9-50 stops on a threshold below 2, so `bc`
+  stopped with its default parameters. 2 or more sieves into `-sieve<N>` maps as before. FireSense
+  does not run `bc`. From FOR-CAST/NRV_summary@01e2314.
+
 - Bug fix, stability: the burn series is tested only on the burnSummaries blocks that lie wholly
   inside the stability window. A block that started inside the window but ran past its end was
   counted. With FireSense's settings (window ending at the end of the run) no block runs past it, so

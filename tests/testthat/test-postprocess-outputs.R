@@ -101,3 +101,49 @@ test_that("save_single registers each saved file with the name of the object it 
   expect_setequal(nm, c("sppColorVect", "sppEquiv", "speciesLayers", "standAgeMap", "vegTypeMap",
                         "cohortData", "pixelGroupMap", "flammableMap"))
 })
+
+## makeSeralStageMapsBC() with `sieveThresh` `thr`, BC's inputs replaced by stubs: a seral map of four
+## classes is written for each pixel-group map of the first replicate. Returns the module state.
+bcSieveRun <- function(thr, root) {
+  rep1 <- file.path(root, "rep01")
+  dir.create(rep1, recursive = TRUE, showWarnings = FALSE)
+  mod <- new.env()
+  mod$cd <- file.path(rep1, "cohortData_year1000.qs2")
+  mod$pgm <- file.path(rep1, "pixelGroupMap_year1000.tif")
+  bc <- moduleFn("makeSeralStageMapsBC", mod)
+  e <- environment(bc)
+  e$P <- function(sim, ...) list(sieveThresh = thr)
+  e$plan <- function(...) NULL
+  e$rast <- terra::rast
+  e$outputPath <- function(sim) root
+  e$.cropToStudyArea <- function(x, y) x
+  e$writeSeralStageMapBC <- function(cd, pgm, ndtbec) {
+    ssm <- sub("pixelGroupMap", "seralStageMap", pgm)
+    r <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 4, ymin = 0, ymax = 4, crs = "EPSG:3005",
+                     vals = rep(1:4, each = 4))
+    for (f in ssm) terra::writeRaster(r, f, datatype = "INT1U", overwrite = TRUE)
+    ssm
+  }
+  poly <- sf::st_sf(id = 1L, geometry = sf::st_as_sfc(sf::st_bbox(c(xmin = 0, ymin = 0, xmax = 4, ymax = 4),
+                                                                  crs = sf::st_crs(3005))))
+  suppressMessages(bc(list(studyAreaReporting = poly, reportingPolygons = list(ecoregionLayer = poly))))
+  mod
+}
+
+test_that("bc sieves only with a sieveThresh of 2 or more, and its default does not", {
+  ## terra::sieve() stops on a threshold below 2 (terra 1.9-50); a threshold of 1 merges nothing
+  ## (FOR-CAST/NRV_summary@01e2314)
+  p <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)$parameters
+  default <- p$default[[which(p$paramName == "sieveThresh")]]
+  for (thr in list(default, 1L, NA_integer_)) {
+    root <- withr::local_tempdir()
+    mod <- bcSieveRun(thr, root)
+    expect_identical(basename(c(mod$ssm0, mod$ssm)),
+                     c("seralStageMap_year0000.tif", "seralStageMap_year1000.tif"), info = paste("sieveThresh", thr))
+    expect_identical(list.files(root, "sieve", recursive = TRUE), character(0), info = paste("sieveThresh", thr))
+  }
+  mod <- bcSieveRun(2L, withr::local_tempdir())
+  expect_identical(basename(c(mod$ssm0, mod$ssm)),
+                   c("seralStageMap_year0000-sieve2.tif", "seralStageMap_year1000-sieve2.tif"))
+  expect_true(all(file.exists(c(mod$ssm0, mod$ssm))))
+})

@@ -7,7 +7,7 @@ defineModule(sim, list(
     person(c("Alex", "M."), "Chubaty", email = "achubaty@for-cast.ca", role = c("aut"))
   ),
   childModules = character(0),
-  version = list(NRV_summary = "2.1.0.9103"),
+  version = list(NRV_summary = "2.1.0.9104"),
   timeframe = as.POSIXlt(c(NA, NA)),
   timeunit = "year",
   citation = list("citation.bib"),
@@ -136,9 +136,10 @@ defineModule(sim, list(
     defineParameter("regionUnits", "character", NA_character_, NA, NA,
                     paste("(mode = 'region') the units of `regionLayer` to combine; `NA` (the default) is every unit",
                           "found in `regionFolders`. The whole-layer unit combines the units chosen.")),
-    defineParameter("sieveThresh", "integer", 1L, NA_integer_, NA_integer_,
+    defineParameter("sieveThresh", "integer", NA_integer_, NA_integer_, NA_integer_,
                     paste("threshold patch size (number of pixels) to use with `terra::sieve`",
-                          "when creating seral stage maps")),
+                          "when creating seral stage maps. NA (the default) or a value below 2 skips sieving:",
+                          "a threshold of 1 merges nothing, and terra stops on it")),
     defineParameter("simTimes", "numeric", c(NA, NA), NA, NA,
                     "Simulation start and end times when running in 'multi' mode."),
     defineParameter("sppEquivCol", "character", "LandR", NA, NA,
@@ -1494,9 +1495,10 @@ makeSeralStageMapsBC <- function(sim) {
 
   ssmFiles <- writeSeralStageMapBC(cd = fcd, pgm = fpgm, ndtbec = fNDTBEC)
 
-  if (!is.na(P(sim)$sieveThresh)) {
+  thr <- P(sim)$sieveThresh
+  if (!is.na(thr) && thr >= 2) {
     ## pass ssm through terra::sieve to merge singletons with neighbouring large patches?
-    ## <https://rspatial.github.io/terra/reference/sieve.html>
+    ## <https://rspatial.github.io/terra/reference/sieve.html>; a threshold below 2 merges nothing (terra stops on it)
     ssmFiles <- vapply(
       ssmFiles,
       function(f) {
