@@ -127,7 +127,9 @@ fireSenseStandMetrics <- function(sim) {
     metric = c(paste0("age_", ageClasses), "forested", "biomassTg", paste0("lead_", names(lead)),
                if (length(bySpp)) paste0("biomass_", names(bySpp))),
     value = c(100 * as.numeric(tapply(w[forest], ac, sum, default = 0)) / nOf(n(forest)), 100 * n(forest) / nOf(sum(w)),
-              sum(w * B, na.rm = TRUE) * 0.01 * pixelHa / 1e6, ## as .annualSeriesRow()
+              ## the forested pixels only, as standMetrics(): the current condition's urban pixels have no stand age
+              ## but keep the cohorts of the forest the simulation imputed there
+              sum(w[forest] * B[forest], na.rm = TRUE) * 0.01 * pixelHa / 1e6, ## as .annualSeriesRow()
               100 * as.numeric(lead) / nOf(n(forest)), unname(bySpp))
   )
   extra <- c(

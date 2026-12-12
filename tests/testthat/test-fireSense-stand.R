@@ -250,3 +250,9 @@ test_that("with the lm event too, nrvInside.csv has both groups and the lm table
   expect_identical(lm$metric, "forest_ed")
   expect_type(lm$tested, "logical")
 })
+
+test_that("total biomass counts the forested pixels only (urban: no stand age, but cohorts)", {
+  r <- fsFn(".fsStandRow")(c(50, NA), c("Conifer", NA), 1:2, data.frame(pixelGroup = 1:2, B = c(100, 900)), 6.25,
+                           ageCut, ageCls)
+  expect_equal(r$value[r$metric == "biomassTg"], 100 * 6.25e-8)
+})

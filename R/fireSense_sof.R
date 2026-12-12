@@ -6,9 +6,13 @@
 ## landscape and patch metrics run on them too, except `standOnlyLayers`, which only the stand-level
 ## measures summarise (see R/fireSense_stand.R); and, with `sofIndicators`, write intact_extent.csv.
 fireSenseInitMulti <- function(sim) {
+  if (!P(sim)$landscapeMap %in% c("vegType", "forest")) {
+    stop("landscapeMap must be 'vegType' or 'forest', not '", P(sim)$landscapeMap, "'", call. = FALSE)
+  }
   national <- .fsNationalLayers(sim)
   if (length(national)) {
-    sim$reportingPolygons <- c(sim$reportingPolygons, national)
+    ## replaced, not appended again, when the simList already has them (e.g. spades() run on a returned simList)
+    sim$reportingPolygons <- c(sim$reportingPolygons[setdiff(names(sim$reportingPolygons), names(national))], national)
     mod$rptPolyNames <- setdiff(names(sim$reportingPolygons), intersect(names(national), P(sim)$standOnlyLayers))
   }
   ## every reporting layer gets the stand-level measures per unit

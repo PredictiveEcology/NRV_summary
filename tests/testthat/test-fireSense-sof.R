@@ -101,3 +101,24 @@ test_that("SoF indicators are given by metric and by national layer", {
   expect_identical(.fsSofIndicator(c("bigOld", "age_Young"), "Protected"),
                    c("SoF-1 old growth; SoF-3 protected areas", "SoF-3 protected areas"))
 })
+
+test_that("an unknown landscapeMap stops init", {
+  root <- withr::local_tempdir()
+  expect_error(fsRunInit(fsMultiSim(root, list(landscapeMap = "Forest"))), "landscapeMap must be")
+})
+
+test_that("init on a simList that already has the national layers does not add them twice", {
+  root <- withr::local_tempdir()
+  sim <- fsMultiSim(root, list(nationalReportingLayers = "Province"))
+  sim$studyAreaReporting <- fsStudyArea()
+  testthat::local_mocked_bindings(
+    buildReportingPolygons = function(studyArea, destinationPath, targetCRS, layers, ...) {
+      list(Province = terra::vect(sf::st_sf(Name = "P", geometry = sf::st_geometry(fsStudyArea()))))
+    },
+    .package = "LandWebUtils"
+  )
+  sim$reportingPolygons <- c(sim$reportingPolygons, list(Province = "earlier"))
+  sim <- fsRunInit(sim)
+  expect_identical(names(sim$reportingPolygons), c("ELF", "Province"))
+  expect_s3_class(sim$reportingPolygons$Province, "sf")
+})
