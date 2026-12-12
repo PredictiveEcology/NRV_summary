@@ -1,7 +1,7 @@
 ---
 title: "NRV_summary Manual"
-subtitle: "v.2.0.0.9049"
-date: "Last updated: 2026-11-30"
+subtitle: "v.2.0.0.9051"
+date: "Last updated: 2026-12-12"
 output:
   bookdown::html_document2:
     toc: true
@@ -46,7 +46,7 @@ Produces 'X over time' and other summaries for multiple landscape and patch metr
 Table \@ref(tab:moduleInputs-NRV-summary) shows the full list of module inputs.
 
 <table class="table" style="margin-left: auto; margin-right: auto;">
-<caption>(\#tab:moduleInputs-NRV-summary)(\#tab:moduleInputs-NRV-summary)List of (ref:NRV-summary) input objects and their description.</caption>
+<caption>(\#tab:moduleInputs-NRV-summary)List of (ref:NRV-summary) input objects and their description.</caption>
  <thead>
   <tr>
    <th style="text-align:left;"> objectName </th>
@@ -135,7 +135,7 @@ Summary of user-visible parameters (Table \@ref(tab:moduleParams-NRV-summary)).
 
 
 <table class="table" style="margin-left: auto; margin-right: auto;">
-<caption>(\#tab:moduleParams-NRV-summary)(\#tab:moduleParams-NRV-summary)List of (ref:NRV-summary) parameters and their description.</caption>
+<caption>(\#tab:moduleParams-NRV-summary)List of (ref:NRV-summary) parameters and their description.</caption>
  <thead>
   <tr>
    <th style="text-align:left;"> paramName </th>
@@ -665,7 +665,7 @@ Write what is saved.
 Description of the module outputs (Table \@ref(tab:moduleOutputs-NRV-summary)).
 
 <table class="table" style="margin-left: auto; margin-right: auto;">
-<caption>(\#tab:moduleOutputs-NRV-summary)(\#tab:moduleOutputs-NRV-summary)List of (ref:NRV-summary) outputs and their description.</caption>
+<caption>(\#tab:moduleOutputs-NRV-summary)List of (ref:NRV-summary) outputs and their description.</caption>
  <thead>
   <tr>
    <th style="text-align:left;"> objectName </th>
@@ -675,9 +675,7 @@ Description of the module outputs (Table \@ref(tab:moduleOutputs-NRV-summary)).
  </thead>
 <tbody>
   <tr>
-   <td style="text-align:left;"> character(0) </td>
-   <td style="text-align:left;"> c(":----------", ":-----------", ":----") </td>
-   <td style="text-align:left;"> character(0) </td>
+
   </tr>
 </tbody>
 </table>
