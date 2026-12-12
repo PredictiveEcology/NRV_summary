@@ -225,3 +225,12 @@ test_that("total biomass counts the forested pixels only (urban: no stand age, b
                            ageCut, ageCls)
   expect_equal(r$value[r$metric == "biomassTg"], 100 * 6.25e-8)
 })
+
+test_that("units.csv: unit area and forested area per rep, time and the current condition", {
+  w <- fsFn(".fsUnitWeights")(data.frame(rep = c(1L, 1L), time = c(0, 100), metric = "forested", value = c(50, 80)),
+                              data.frame(rep = "CC", time = 0, metric = "forested", value = 25), unitHa = 200)
+  expect_identical(names(w), c("rep", "time", "unitHa", "forestedHa"))
+  expect_equal(w$forestedHa, c(100, 160, 50))
+  expect_equal(w$unitHa, rep(200, 3))
+  expect_true(is.na(w$time[w$rep == "CC"]))
+})
