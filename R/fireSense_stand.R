@@ -199,13 +199,9 @@ fireSenseStandMetrics <- function(sim) {
 
 ## The current condition of burnedRecent: the pixels of `pgm` inside an NBAC fire of the `years` window, among
 ## those with a time since fire (`tsf`, the saved year-0 map), as the simulated burned pixels are. NBAC is read by
-## fireregimetools (FireSense installs it with burnSummaries); it is not in reqdPkgs.
+## fireregimetools, as burnSummaries reads it.
 .fsRecentBurnCC <- function(pgm, tsf, years, dest) {
-  if (!requireNamespace("fireregimetools", quietly = TRUE)) {
-    stop("NRV_summary: burnedRecent (sofIndicators) needs the fireregimetools package", call. = FALSE)
-  }
-  fetch <- getExportedValue("fireregimetools", "fetch_nbac_polys")
-  fires <- fetch(pgm, fire_years = seq(years[1], years[2]), dest = dest)
+  fires <- fireregimetools::fetch_nbac_polys(pgm, fire_years = seq(years[1], years[2]), dest = dest)
   fires <- if (inherits(fires, "SpatVector")) fires else terra::vect(fires)
   burned <- seq_len(terra::ncell(pgm)) %in% .fsPolyCells(pgm, fires)
   burned & !is.na(tsf)

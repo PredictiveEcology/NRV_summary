@@ -20,6 +20,7 @@ defineModule(sim, list(
     ## 1.2.0.9054: leadingByPixelGroup() (the annual series, `recordAnnualSeries`); 1.2.0.9024: leadingSpeciesProp()
     "PredictiveEcology/LandR@development (>= 1.2.0.9054)",
     "PredictiveEcology/LandWebUtils@development (>= 1.1.1)", ## sppEquiv_groups(), recode_cohorts(); nationalReportingLayers(), top_species() (FireSense)
+    "FOR-CAST/fireregimetools@main (>= 0.1.0.9008)", ## fetch_nbac_polys(), as burnSummaries (FireSense: burnedRecent)
     ## 0.2.10 floor, not 0.2.7: the LandWeb#118 tenure x sub-region crossings mint refCodes of the
     ## form <kind>_<slug> whose subregion names themselves contain "_", and nrvtools < 0.2.10 aborts
     ## calculatePatchMetrics()/calculatePatchMetricsSeral()/nrv_metrics_landscape() on those with
