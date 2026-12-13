@@ -27,9 +27,12 @@ moduleFn <- function(name, modEnv, keepSource = FALSE) {
 ## The module's source files: <module>.R, then R/*.R in the order SpaDES.core reads them. The module folder is
 ## found here, from testthat's working directory (tests/testthat), as setup.R finds it: a helper does not see
 ## setup.R's objects in the package rendition CI tests.
+## The package rendition adds R/imports.R and R/READONLYFromMainModuleFile.R (SpaDES.core::convertToPackage()), which
+## are not the module's.
 moduleSources <- function(root = normalizePath(file.path("..", ".."), winslash = "/", mustWork = TRUE)) {
+  r <- dir(file.path(root, "R"), pattern = "\\.[Rr]$", full.names = TRUE)
   c(file.path(root, paste0(basename(root), ".R")),
-    dir(file.path(root, "R"), pattern = "\\.[Rr]$", full.names = TRUE))
+    r[!basename(r) %in% c("imports.R", "READONLYFromMainModuleFile.R")])
 }
 
 ## The objects of a small mode = "single" run: two species on a 2 x 2 landscape, with the year-0
