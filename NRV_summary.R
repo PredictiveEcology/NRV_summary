@@ -14,10 +14,10 @@ defineModule(sim, list(
   loadOrder = list(after = c("Biomass_core")),
   documentation = list("README.md", "NRV_summary.Rmd"), ## .md produced from .Rmd
   reqdPkgs = list(
-    "data.table", "dplyr", "fs", "future.apply", "future.callr",
+    "crayon", "data.table", "dplyr", "fs", "future", "future.apply", "future.callr",
     "ggforce", "ggplot2", "gifski", "googledrive", "landscapemetrics", "qs2",
-    "RColorBrewer", "sf", "terra", "tidyterra",
-    "PredictiveEcology/LandR@development (>= 1.1.1)",
+    "RColorBrewer", "reproducible", "sf", "terra", "tidyterra",
+    "PredictiveEcology/LandR@development (>= 1.2.0.9024)",
     "PredictiveEcology/LandWebUtils@development (>= 1.0.3.9016)",
     ## 0.2.10 floor, not 0.2.7: the LandWeb#118 tenure x sub-region crossings mint refCodes of the
     ## form <kind>_<slug> whose subregion names themselves contain "_", and nrvtools < 0.2.10 aborts
@@ -93,8 +93,12 @@ defineModule(sim, list(
                     "lower and upper end of the range of simulation times used for summary analyses."),
     defineParameter("timeSeriesTimes", "numeric", start(sim) + 601:650, NA, NA,
                     "simulation times for which to build time steries animations."),
-    defineParameter("vegLeadingProportion", "numeric", 0.8, 0.0, 1.0,
-                    "a number that defines whether a species is leading for a given pixel"),
+    defineParameter("vegLeadingProportion", "numeric", LandR::leadingSpeciesProp(),
+                    0.0, 1.0,
+                    desc = paste("a number that defines whether a species is leading for a given pixel.",
+                                 "Default: `LandR::leadingSpeciesProp()`, i.e. option `LandR.leadingSpeciesProp`,",
+                                 "which takes `LandR.mixedwoodProp` (0.75) unless set. Setting it in one place",
+                                 "moves every module and LandR function together.")),
     defineParameter(".plots", "character", "screen", NA, NA,
                     "Used by `SpaDES.core::Plots`, which can be optionally used here."),
     defineParameter(".plotInitialTime", "numeric", start(sim), NA, NA,
@@ -142,7 +146,7 @@ defineModule(sim, list(
 ## event types
 #   - type `init` is required for initialization
 
-doEvent.NRV_summary = function(sim, eventTime, eventType) {
+doEvent.NRV_summary <- function(sim, eventTime, eventType) {
   switch(
     eventType,
     init = {
@@ -1042,8 +1046,10 @@ makeAnimation <- function(sim) {
   yrs <- yrs[ord]
 
   ## age-class reclassification + colours (RdYlGn young -> old, matching v2's brewer.pal).
-  ## `ageClassCutOffs` are the LOWER bound of each class (length == n); the final class
-  ## runs to +Inf so old stands are never dropped.
+  ## standAgeMap is rounded down to the decade (40 means 40-49 years), so here a class starts at its
+  ## cutoff (right = FALSE). The lw summaries bin integer time since fire with each cutoff in the class
+  ## below (40 is Young, 41 Immature; nrvtools:::.age_class_raster()); for decade values this is the
+  ## closest match. The final class runs to +Inf so old stands are never dropped.
   cutoffs <- P(sim)$ageClassCutOffs
   n <- length(cutoffs)
   ageClasses <- P(sim)$ageClasses[seq_len(n)]
