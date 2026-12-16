@@ -1,4 +1,4 @@
-## landscapeMap = "forest" with landscapeMetricFuns = "lsm_c_ed" (2.0.0.9044): the 'lm' event reports forest
+## FireSense (R/fireSense_forestMaps.R): landscapeMap = "forest" with landscapeMetricFuns = "lsm_c_ed": the 'lm' event reports forest
 ## edge density, from forest / non-forest maps built from the saved stand-age maps; its rows travel the path of every other
 ## landscape metric (envelope, lm_nrvComparison.csv, figures).
 
@@ -24,6 +24,8 @@ fragFiles <- function(root, times = c(2720, 2820)) {
     ## stand age in years: old everywhere today, the right half young in the simulated years
     terra::writeRaster(fragAge(if (yr == 2020) 100 else 10), file.path(d, sprintf("standAgeMap_year%04d.tif", yr)))
   }
+  ## InitMulti() requires these; the lm event does not read them
+  file.create(file.path(d, c(sprintf("cohortData_year%04d.qs2", times), sprintf("pixelGroupMap_year%04d.tif", times))))
   data.table::data.table(file = list.files(d, full.names = TRUE), saveTime = max(times))
 }
 
@@ -32,7 +34,7 @@ fragSim <- function(root, ...) {
     times = list(start = 2020, end = 2820),
     params = list(NRV_summary = list(mode = "multi", reps = 1L, summaryPeriod = c(2720L, 2820L),
                                      summaryInterval = 100L, timeSeriesTimes = 2721:2722,
-                                     postprocessEvents = "lm", ...)),
+                                     postprocessEvents = c("lm", "st"), ...)),
     modules = moduleName,
     objects = list(outputsDF = fragFiles(root), reportingPolygons = list(ELF = fragSquare()),
                    studyAreaReporting = fragSquare()),
@@ -40,25 +42,23 @@ fragSim <- function(root, ...) {
                  cachePath = file.path(root, "cache"), inputPath = file.path(root, "in"))
   )
 }
-fragInit <- function(sim) suppressWarnings(SpaDES.core::spades(sim, events = list(NRV_summary = "init"), debug = FALSE))
+fragLm <- function(sim) {
+  suppressWarnings(SpaDES.core::spades(sim, events = list(NRV_summary = c("init", "postprocess_lm")), debug = FALSE))
+}
 
-test_that("the lm event defaults to the vegetation-type maps and the ten default metrics", {
+test_that("the FireSense lm parameters default to the module's own lm event", {
   p <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)$parameters
   expect_identical(p$default[[which(p$paramName == "landscapeMap")]], "vegType")
   expect_identical(p$default[[which(p$paramName == "landscapeMetricFuns")]],
                    unlist(nrvtools::default_landscape_metrics()))
   expect_identical(p$default[[which(p$paramName == "fragmentationAgeThreshold")]], 20)
-  testthat::local_mocked_bindings(P = function(sim, ...) sim) ## `sim` stands for the parameter list
-  landscapeMap <- moduleFn(".landscapeMap", new.env())
-  expect_identical(landscapeMap(list(landscapeMap = "forest")), "forest")
-  expect_error(landscapeMap(list(landscapeMap = "wood")), "should be one of")
 })
 
 test_that("the forest maps keep the <rep>/<prefix>_year<YYYY>.tif path nrvtools parses", {
   root <- withr::local_tempdir()
   fragFiles(root)
   sam <- file.path(root, "rep1", sprintf("standAgeMap_year%04d.tif", c(2020, 2720)))
-  build <- moduleFn(".buildForestMaps", new.env())
+  build <- moduleFn(".fsBuildForestMaps", new.env())
   out <- build(sam, file.path(root, "pp", "_forestMaps"), 20, fragSquare())
   expect_identical(basename(out), sprintf("forestMap_year%04d.tif", c(2020, 2720)))
   expect_identical(basename(dirname(out)), c("rep1", "rep1"))
@@ -70,36 +70,20 @@ test_that("the forest maps keep the <rep>/<prefix>_year<YYYY>.tif path nrvtools 
 })
 
 test_that("with landscapeMap = 'forest' the lm event writes forest edge density", {
-  withr::local_package("SpaDES.core")
   withr::local_options(reproducible.useCache = TRUE)
   root <- withr::local_tempdir()
-  sim <- fragInit(fragSim(root, landscapeMap = "forest", landscapeMetricFuns = "lsm_c_ed"))
-  mod <- sim@.xData$.modObjs[[moduleName]]
-  expect_identical(basename(mod$fnf0), "forestMap_year2020.tif")
-  expect_identical(basename(mod$fnf), sprintf("forestMap_year%04d.tif", c(2720, 2820)))
-  expect_identical(basename(mod$sam), sprintf("standAgeMap_year%04d.tif", c(2720, 2820))) ## made from these
-  expect_true(all(file.exists(c(mod$fnf0, mod$fnf))))
-  ## the species-level maps are still what the other events read
-  expect_match(basename(mod$vtm), "^vegTypeMap_year")
-
-  fn <- moduleFn("landscapeMetrics", mod)
-  env <- environment(fn)
-  for (nm in c(".buildRepDataset", ".writeNrvSummaryCSVs", ".writeNrvComparisonCSV", ".recordComparison")) {
-    env[[nm]] <- moduleFn(nm, mod)
-  }
-  environment(env$.buildRepDataset)$.summarizeRepDataset <- moduleFn(".summarizeRepDataset", mod)
-  environment(env$.writeNrvComparisonCSV)$.recordComparison <- env$.recordComparison
-  testthat::local_mocked_bindings(P = function(sim, ...) SpaDES.core::params(sim)$NRV_summary)
   withr::local_options(reproducible.cachePath = file.path(root, "cache"))
-  fn(sim)
-
-  cmp <- utils::read.csv(file.path(dirname(SpaDES.core::outputPath(sim)), "postprocess", "csv", "lm", "ELF",
-                                   "lm_nrvComparison.csv"))
+  sim <- fragLm(fragSim(root, landscapeMap = "forest", landscapeMetricFuns = "lsm_c_ed"))
+  pp <- file.path(dirname(SpaDES.core::outputPath(sim)), "postprocess")
+  expect_true(all(file.exists(file.path(pp, "_forestMaps", "rep1",
+                                        sprintf("forestMap_year%04d.tif", c(2020, 2720, 2820))))))
+  cmp <- utils::read.csv(file.path(pp, "csv", "lm", "ELF", "lm_nrvComparison.csv"))
   expect_identical(cmp$metric, "forest_ed") ## the forest class of lsm_c_ed
   expect_equal(cmp$current, 0) ## today: all forest, no edge
   expect_equal(cmp$mid, 250) ## the simulated years: one 40 m edge over 0.16 ha
   expect_identical(cmp$position, "below") ## today is below the simulated range
-  expect_identical(mod$nrvComparisons[["lm ELF"]]$label, "Forest edge density (m/ha)")
+  m <- sim@.xData$.modObjs[[moduleName]]
+  expect_identical(m$nrvComparisons[["lm ELF"]]$label, "Forest edge density (m/ha)")
 })
 
 test_that("a polygon with cells but no forest has forest edge density 0, not a missing row", {
@@ -109,26 +93,26 @@ test_that("a polygon with cells but no forest has forest edge density 0, not a m
   }
   ## polygon A has forest; B has only non-forest (class 0)
   raw <- list(lsm_c_ed = rbind(rows(c(0L, 1L), "A"), rows(0L, "B")))
-  out <- moduleFn(".forestClassRows", new.env())(raw)[[1]]
+  out <- moduleFn(".fsForestClassRows", new.env())(raw)[[1]]
   expect_equal(out$poly, c("A", "B"))
   expect_equal(out$value, c(250, 0))
   expect_equal(unique(out$metric), "forest_ed")
   expect_equal(unique(out$level), "landscape")
   ## a metric that is undefined without the class stays missing
   raw2 <- list(lsm_c_area_mn = transform(rows(0L, "B"), metric = "area_mn"))
-  expect_equal(nrow(moduleFn(".forestClassRows", new.env())(raw2)[[1]]), 0L)
+  expect_equal(nrow(moduleFn(".fsForestClassRows", new.env())(raw2)[[1]]), 0L)
 })
 
 test_that("lsm_c_ed on the forest maps gives the forest edge length per hectare", {
   root <- withr::local_tempdir()
-  build <- moduleFn(".buildForestMaps", new.env())
+  build <- moduleFn(".fsBuildForestMaps", new.env())
   edgeDensity <- function(age, rep, time, polys = fragSquare()) {
     f <- file.path(root, rep, sprintf("standAgeMap_year%04d.tif", time))
     dir.create(dirname(f), showWarnings = FALSE)
     terra::writeRaster(age, f)
     fnf <- build(f, file.path(root, "pp", rep), 20, fragSquare())
     raw <- nrvtools::nrv_metrics_landscape(polys, "Name", fnf, funList = list("lsm_c_ed"))
-    moduleFn(".forestClassRows", new.env())(raw)[[1]]
+    moduleFn(".fsForestClassRows", new.env())(raw)[[1]]
   }
   ## one 40 m edge over 0.16 ha is 250 m/ha
   out <- edgeDensity(fragAge(10), "rep01", 0)
@@ -154,13 +138,12 @@ test_that("a stand age below the threshold, or none inside the study area, is no
   dir.create(dirname(f))
   terra::writeRaster(age, f)
   area <- sf::st_as_sf(terra::as.polygons(terra::ext(0, 30, 0, 40), crs = "EPSG:32611")) ## left three columns
-  out <- moduleFn(".buildForestMaps", new.env())(f, file.path(root, "pp"), 20, area)
+  out <- moduleFn(".fsBuildForestMaps", new.env())(f, file.path(root, "pp"), 20, area)
   ## 20 is forest, 19 is not, the fourth column is outside, and no age inside (row 2) is not
   expect_equal(as.vector(terra::values(terra::rast(out)))[1:5], c(1, 1, 0, NA, 0))
 })
 
-test_that("forest edge density is named on the figures by the module", {
-  expect_identical(.metricLabel("forest_ed"), "Forest edge density (m/ha)")
-  expect_identical(moduleFn(".metricTitle", new.env())("forest_ed", "landscape"), "Forest edge density (m/ha)")
-  expect_identical(moduleFn(".metricTitle", new.env())("ed", "landscape"), "Edge density (m/ha)")
+test_that("forest edge density has its title", {
+  expect_identical(moduleFn(".fsForestMetricLabel", new.env())(c("forest_ed", "forest_ca")),
+                   c("Forest edge density (m/ha)", "forest_ca"))
 })

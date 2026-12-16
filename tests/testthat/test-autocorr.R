@@ -1,81 +1,20 @@
-## The autocorrelation time of the landscape gives the interval at which summary snapshots are independent.
+## The annual landscape series that the `autocorr` event reads: the recorder and the series' labels. Ported from the
+## PE fork (PE#14, PE#16); the checks are opt-in here (`recordAnnualSeries`, the `autocorr` event). The autocorrelation
+## itself is nrvtools::autocorr_summary()'s, tested in nrvtools; the event is tested in test-annual-series.R.
 
-ar1 <- function(phi, n = 20000, seed = 1) {
-  set.seed(seed)
-  as.numeric(stats::arima.sim(list(ar = phi), n = n))
-}
+## the module functions under test, looked up when called (see moduleFn())
+.annualSeriesRow <- function(...) moduleFn(".annualSeriesRow", new.env())(...)
+.bindAnnualRows <- function(...) moduleFn(".bindAnnualRows", new.env())(...)
+.annualSeriesLabel <- function(...) moduleFn(".annualSeriesLabel", new.env())(...)
 
-test_that("tau of an AR(1) series with phi = 0.9 is (1 + phi) / (1 - phi) = 19", {
-  tau <- .autocorrTime(.acf(ar1(0.9, n = 2e5), 200))
-  expect_equal(tau, 19, tolerance = 0.1)
-})
-
-test_that("white noise has tau of about 1", {
-  set.seed(2)
-  expect_equal(.autocorrTime(.acf(stats::rnorm(2e5), 200)), 1, tolerance = 0.1)
-})
-
-test_that("the first lag with ACF below 0.1 is where it is, NA when it never is", {
-  expect_identical(.firstLagBelow(c(1, 0.5, 0.2, 0.05, 0)), 3L)
-  expect_identical(.firstLagBelow(c(1, 0.5, 0.4)), NA_integer_)
-})
-
-## reps x years of AR(1) (or other) series, as the summary reads them
-repTables <- function(f, reps = 5, years = 300, seed = 1) {
-  lapply(seq_len(reps), function(r) {
-    set.seed(seed * 100 + r)
-    data.frame(time = seq_len(years), x = f(years))
-  })
-}
-nrv <- c(1, 300)
-
-test_that("5 reps x 300 years of AR(1) with phi 0.95 give a fitted tau within 30% of 39 in most seeds", {
-  tau <- vapply(1:6, function(seed) {
-    .autocorrSummary(repTables(function(n) as.numeric(stats::arima.sim(list(ar = 0.95), n)), seed = seed),
-                     nrv, 200, 100)$fit$tau
-  }, numeric(1))
-  expect_gte(sum(abs(tau / 39 - 1) < 0.3), 5)
-})
-
-test_that("r at the summary interval is close to phi^interval and its reps bracket it", {
-  tables <- repTables(function(n) as.numeric(stats::arima.sim(list(ar = 0.95), n)), reps = 20, years = 2000)
-  at100 <- .autocorrSummary(tables, c(1, 2000), 200, 100)$fit
-  expect_lt(abs(at100$r - 0.95^100), 0.05)
-  at20 <- .autocorrSummary(tables, c(1, 2000), 200, 20)$fit
-  expect_equal(at20$r, 0.95^20, tolerance = 0.1)
-  expect_lte(at20$rMin, at20$r)
-  expect_gte(at20$rMax, at20$r)
-})
-
-test_that("the effective snapshots follow n (1 - r) / (1 + r), with r clipped to [0, 1)", {
-  expect_equal(.essAR1(10, 0.5), 10 / 3)
-  expect_equal(.essAR1(10, -0.3), 10)
-  expect_lt(.essAR1(10, 1.2), 0.1 * 10)
-})
-
-test_that("the misfit is near 0 for AR(1) and large for an oscillating AR(2) series", {
-  ar1Fit <- .autocorrSummary(repTables(function(n) as.numeric(stats::arima.sim(list(ar = 0.9), n)), years = 2000),
-                             c(1, 2000), 100, 100)$fit
-  osc <- .autocorrSummary(repTables(function(n) as.numeric(stats::arima.sim(list(ar = c(1.4, -0.8)), n)), years = 2000),
-                          c(1, 2000), 100, 100)$fit
-  expect_lt(ar1Fit$ar1Misfit, 0.1)
-  expect_gt(osc$ar1Misfit, 0.3)
-})
-
-test_that("the recommended thin is the ceiling of the largest tau; the Geyer tau is kept; a constant series is NA", {
-  n <- 600
-  tables <- lapply(1:3, function(r) {
-    set.seed(r)
-    data.frame(time = seq_len(n), slow = ar1(0.9, n, r), fast = ar1(0.3, n, 10 + r), constant = 1)
-  })
-  res <- .autocorrSummary(tables, c(1, n), maxLag = 100, interval = 100)
-  fit <- res$fit
-  expect_identical(res$thin, ceiling(max(fit$tau, na.rm = TRUE)))
-  expect_identical(res$limiting, "slow")
-  expect_true(is.na(fit$tau[fit$series == "constant"]))
-  expect_true(all(c("phi", "tau", "ar1Misfit", "r", "rMin", "rMax", "effectiveSnapshots", "tauGeyer") %in% names(fit)))
-  expect_equal(res$nSnapshots, 3 * (floor((n - 1) / 100) + 1))
-  expect_setequal(unique(res$acf$rep), c("1", "2", "3", "pooled"))
+test_that("a merged species code is labelled with all of its names", {
+  sppEquiv <- data.frame(LandR = c("Pice_mar", "Pice_gla", "Pice_gla", "Betu_pap"),
+                         EN_generic_full = c("Black spruce", "White spruce", "Engelmann spruce", "Paper birch"))
+  expect_identical(.annualSeriesLabel(c("lead_Pice_gla", "lead_Betu_pap"), sppEquiv),
+                   c("Leading: White spruce / Engelmann spruce", "Leading: Paper birch"))
+  ## the same name twice is said once
+  dup <- data.frame(LandR = c("Pice_gla", "Pice_gla"), EN_generic_full = c("Spruce", "Spruce"))
+  expect_identical(.annualSeriesLabel("lead_Pice_gla", dup), "Leading: Spruce")
 })
 
 test_that("the annual recorder returns one row per call, equal to the same scalars from the maps", {
@@ -145,4 +84,11 @@ test_that("series have full names, a species by its full name, one label per ser
                    c("Proportion of forest young", "Leading: Black spruce", "Leading: Paper birch",
                      "Leading: Mixed", "Mean stand age"))
   expect_identical(.annualSeriesLabel(series[1:2]), c("Proportion of forest young", "Leading: Pice_mar"))
+})
+
+test_that("lead_ labels fall back to the species code without EN_generic_full", {
+  noFull <- data.frame(LandR = c("Pice_mar", "Betu_pap"), Type = c("Conifer", "Deciduous"))
+  series <- c("propYoung", "lead_Pice_mar", "lead_Mixed")
+  expect_identical(.annualSeriesLabel(series, noFull),
+                   c("Proportion of forest young", "Leading: Pice_mar", "Leading: Mixed"))
 })

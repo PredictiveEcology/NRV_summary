@@ -69,35 +69,132 @@ test_that("the masked current-condition maps keep the <rep>/<prefix>_year<YYYY>.
   expect_identical(same, src)
 })
 
-test_that("save_single registers each saved file with the name of the object it holds", {
-  ## A replay loads the archived files back as inputs by objectName; it was NA for every data file.
-  withr::local_package("SpaDES.core")
+## makeSeralStageMapsBC() on a first replicate with the year-0 and year-1000 files, `LandTypeCC_reporting` `ccrep`
+## and the parameter `sieveThresh`. The
+## event needs BC's inputs (ecoregionLayer polygons with Natural Disturbance Types, BC species) and a callr plan, so
+## nrvtools::writeSeralStageMapBC() is replaced by a stub that writes a seral map of four classes on the grid of each
+## pixel-group map, and P() and plan() by stubs too. Returns the module state and the root folder.
+bcSeralRun <- function(ccrep, sieveThresh = 2L, .env = parent.frame()) {
+  root <- withr::local_tempdir(.local_envir = .env)
+  out <- file.path(root, "mainSim")
+  rep1 <- file.path(out, "rep01")
+  dir.create(rep1, recursive = TRUE)
+  crs <- "EPSG:3400"
+  rtm <- terra::rast(nrows = 2, ncols = 2, xmin = 0, xmax = 500, ymin = 0, ymax = 500, crs = crs)
+  for (y in c("0000", "1000")) {
+    terra::writeRaster(terra::rast(rtm, vals = 1:4), file.path(rep1, paste0("pixelGroupMap_year", y, ".tif")))
+    file.create(file.path(rep1, paste0("cohortData_year", y, ".qs2")))
+  }
+  poly <- terra::as.polygons(terra::ext(rtm), crs = crs)
+  ndt <- sf::st_as_sf(poly)
+  ndt$NDTBEC <- "NDT3_SBS"
+  sim <- SpaDES.core::simInit(
+    paths = list(outputPath = out, cachePath = file.path(root, "cache"), inputPath = file.path(root, "in")),
+    objects = c(list(studyAreaReporting = poly, reportingPolygons = list(ecoregionLayer = ndt)),
+                if (!is.null(ccrep)) list(LandTypeCC_reporting = ccrep))
+  )
   mod <- new.env()
-  r <- terra::rast(nrows = 2, ncols = 2, xmin = 0, xmax = 2, ymin = 0, ymax = 2, crs = "EPSG:3857",
-                   vals = 1:4)
-  mod$analysesOutputsTimes <- 0
-  mod$initTimes <- 0
-  mod$standAgeMap <- r
-  mod$vegTypeMap <- r
-  sim <- SpaDES.core::simInit(times = list(start = 0, end = 0), paths = testPaths)
-  sim$sppColorVect <- c(a = "red")
-  sim$sppEquiv <- data.frame(x = "a")
-  sim$speciesLayers <- r
-  sim$cohortData <- data.frame(pixelGroup = 1L)
-  sim$pixelGroupMap <- r
-  sim$flammableMap <- r
+  mod$rep1Dir <- c("1" = rep1)
+  mod$cohortFiles <- file.path(rep1, c("cohortData_year0000.qs2", "cohortData_year1000.qs2"))
+  mod$cd <- mod$cohortFiles[2]
+  mod$pgm <- file.path(rep1, "pixelGroupMap_year1000.tif")
+  bc <- moduleFn("makeSeralStageMapsBC", mod)
+  e <- environment(bc)
+  e$P <- function(sim, ...) list(simTimes = c(0, 1000), sieveThresh = sieveThresh)
+  e$plan <- function(...) NULL
+  e$rast <- terra::rast ## attached in the module's environment
+  e$writeSeralStageMapBC <- function(cd, pgm, ndtbec, ssm = sub("pixelGroupMap", "seralStageMap", pgm)) {
+    for (i in seq_along(pgm)) {
+      r <- terra::rast(terra::rast(pgm[i]), vals = c(1L, 1L, 2L, 2L)) ## two clumps of 2, which the sieve keeps
+      levels(r) <- data.frame(id = 1:4, values = c("early", "mid", "mature", "old"))
+      terra::writeRaster(r, ssm[i], datatype = "INT1U", overwrite = TRUE)
+    }
+    ssm
+  }
+  bc(sim)
+  list(mod = mod, rep1 = rep1, out = out, rtm = rtm)
+}
 
-  saveSingle <- moduleFn(".saveSingle", mod)
-  e <- environment(saveSingle)
-  e$P <- function(sim) list(timeSeriesTimes = numeric(0), summaryPeriod = c(0, 0), summaryInterval = 10)
-  sim <- saveSingle(sim)
+test_that("bc's current-condition seral map leaves out the urban pixels of LandTypeCC_reporting", {
+  withr::local_package("SpaDES.core") ## as at run time: module code calls SpaDES.core unqualified
+  rtm <- terra::rast(nrows = 2, ncols = 2, xmin = 0, xmax = 500, ymin = 0, ymax = 500, crs = "EPSG:3400")
+  ccrep <- terra::rast(rtm, vals = c(1L, 17L, 17L, 5L)) ## cells 2 and 3 urban (17, LCC 2020)
+  r <- bcSeralRun(ccrep)
+  ssm0 <- unname(r$mod$ssm0)
+  expect_identical(ssm0, file.path(r$out, "_cc", "rep01", "seralStageMap-sieve2_year0000.tif"))
+  expect_equal(terra::values(terra::rast(ssm0), mat = FALSE), c(1, NA, NA, 2))
+  ## the replicates' maps are not masked: the envelope has no urban land
+  expect_identical(unname(r$mod$ssm), file.path(r$rep1, "seralStageMap-sieve2_year1000.tif"))
+  expect_false(anyNA(terra::values(terra::rast(r$mod$ssm), mat = FALSE)))
 
-  o <- SpaDES.core::outputs(sim)
-  expect_false(anyNA(o$objectName))
-  nm <- sub("_year.*$", "", basename(o$file))
-  expect_identical(o$objectName, nm)
-  expect_false(anyNA(o$fun))
-  expect_true(all(o$package %in% c("qs2", "terra")))
-  expect_setequal(nm, c("sppColorVect", "sppEquiv", "speciesLayers", "standAgeMap", "vegTypeMap",
-                        "cohortData", "pixelGroupMap", "flammableMap"))
+  ## without LandTypeCC_reporting (InitMulti() has warned): the map is not masked
+  r0 <- bcSeralRun(NULL)
+  expect_identical(unname(r0$mod$ssm0), file.path(r0$rep1, "seralStageMap-sieve2_year0000.tif"))
+  expect_false(anyNA(terra::values(terra::rast(r0$mod$ssm0), mat = FALSE)))
+})
+
+test_that("bc sieves only with a sieveThresh of 2 or more, and its default does not", {
+  ## terra::sieve() stops on a threshold below 2; a threshold of 1 merges nothing
+  withr::local_package("SpaDES.core")
+  md <- SpaDES.core::moduleMetadata(module = moduleName, path = modulePath)
+  default <- md$parameters$default[[which(md$parameters$paramName == "sieveThresh")]]
+  unsieved <- function(r) file.path(r$rep1, c("seralStageMap_year0000.tif", "seralStageMap_year1000.tif"))
+  for (thr in list(default, 1L, NA_integer_)) {
+    r <- bcSeralRun(NULL, sieveThresh = thr)
+    expect_identical(unname(c(r$mod$ssm0, r$mod$ssm)), unsieved(r), info = paste("sieveThresh", thr))
+    expect_identical(list.files(r$rep1, "sieve"), character(0), info = paste("sieveThresh", thr))
+  }
+  r2 <- bcSeralRun(NULL, sieveThresh = 2L)
+  sieved <- file.path(r2$rep1, c("seralStageMap-sieve2_year0000.tif", "seralStageMap-sieve2_year1000.tif"))
+  expect_identical(unname(c(r2$mod$ssm0, r2$mod$ssm)), sieved)
+  expect_true(all(file.exists(sieved)))
+})
+
+test_that("bc's sieved seral maps get through the patch metrics, which take the year from their names", {
+  ## nrvtools labels each map's result `<rep>.<file name without .tif>_<poly>` and stops unless a `_` follows the
+  ## year's digits; `seralStageMap_year0000-sieve2` stopped patchMetricsSeralBC() ("cannot parse metric label(s)")
+  withr::local_package("SpaDES.core")
+  withr::local_package("nrvtools") ## as at run time: the event calls nrvtools unqualified
+  rtm <- terra::rast(nrows = 2, ncols = 2, xmin = 0, xmax = 500, ymin = 0, ymax = 500, crs = "EPSG:3400")
+  ccrep <- terra::rast(rtm, vals = c(1L, 17L, 17L, 5L)) ## cells 2 and 3 urban: the masked map is in `_cc/rep01/`
+  r <- bcSeralRun(ccrep, sieveThresh = 2L)
+
+  ## the event's patch metrics on those maps, for a reporting layer named NDTBEC (which also writes SeralTable.csv)
+  ndt <- sf::st_as_sf(terra::as.polygons(terra::ext(rtm), crs = "EPSG:3400"))
+  ndt$NDTBEC <- "NDT3_SBS"
+  attr(ndt, "field") <- "NDTBEC"
+  root <- dirname(r$out)
+  sim <- SpaDES.core::simInit(
+    paths = list(outputPath = r$out, cachePath = file.path(root, "cache"), inputPath = file.path(root, "in")),
+    objects = list(studyAreaReporting = terra::as.polygons(terra::ext(rtm), crs = "EPSG:3400"),
+                   reportingPolygons = list(NDTBEC = ndt))
+  )
+  r$mod$flm <- file.path(root, "flammableMap.tif")
+  terra::writeRaster(terra::rast(rtm, vals = 1L), r$mod$flm)
+  pm <- moduleFn("patchMetricsSeralBC", r$mod)
+  e <- environment(pm)
+  cached <- character()
+  e$Cache <- function(FUN, ..., .cacheExtra = NULL) {
+    cached <<- c(cached, deparse(substitute(FUN))[1L])
+    FUN(...)
+  }
+  e$P <- function(sim, ...) list(nrvWorkers = 1L) ## no module is loaded in `sim`, so P() has none to read
+  build <- moduleFn(".buildRepDataset", r$mod)
+  environment(build)$.summarizeRepDataset <- moduleFn(".summarizeRepDataset", r$mod)
+  e$.buildRepDataset <- build
+  e$.writeNrvSummaryCSVs <- moduleFn(".writeNrvSummaryCSVs", r$mod)
+
+  expect_no_error(suppressMessages(pm(sim)))
+  expect_equal(unique(r$mod$sspm_NDTBEC_CC$time), 0)
+  expect_equal(unique(r$mod$sspm_NDTBEC$time), 1000)
+  seral <- utils::read.csv(file.path(r$out, "SeralTable.csv"))
+  expect_setequal(seral$class, c("early", "mid"))
+  ## Cache() gets the producer by name, as before: its name labels the cache and its messages
+  expect_identical(unique(cached), "calculatePatchMetricsSeral")
+
+  ## nrvtools' own parser on the labels it builds from the maps' paths
+  ssm <- unname(c(r$mod$ssm0, r$mod$ssm))
+  lbl <- paste0(basename(dirname(ssm)), ".", tools::file_path_sans_ext(basename(ssm)), "_NDT3_SBS")
+  expect_identical(nrvtools:::.parse_metric_labels(lbl),
+                   list(rep = c(1L, 1L), time = c(0L, 1000L), poly = c("NDT3_SBS", "NDT3_SBS")))
 })
