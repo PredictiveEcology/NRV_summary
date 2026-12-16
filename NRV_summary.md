@@ -1,7 +1,7 @@
 ---
 title: "NRV_summary Manual"
-subtitle: "v.2.1.0.9006"
-date: "Last updated: 2026-12-05"
+subtitle: "v.2.1.0.9100"
+date: "Last updated: 2026-12-16"
 output:
   bookdown::html_document2:
     toc: true
@@ -25,26 +25,23 @@ always_allow_html: true
 # NRV_summary Module
 
 <!-- the following are text references used in captions for LaTeX compatibility -->
-(ref:NRV-summary) *NRV_summary*
-
-
 
 [![made-with-Markdown](figures/markdownBadge.png)](http://commonmark.org)
 
-[![module-version-Badge](https://img.shields.io/badge/NRV__summary-v.%202.1.0.9006-blue)](https://github.com/FOR-CAST/NRV_summary/releases)
+[![module-version-Badge](https://img.shields.io/badge/NRV__summary-v.%202.1.0.9100-blue)](https://github.com/FOR-CAST/NRV_summary/releases)
 
 <!-- if knitting to pdf remember to add the pandoc_args: ["--extract-media", "."] option to yml in order to get the badge images -->
 
 #### Authors:
 
-Alex M. Chubaty <achubaty@for-cast.ca> [aut]
+Alex M. Chubaty <achubaty@for-cast.ca> \[aut\]
 <!-- ideally separate authors with new lines, '\n' not working -->
 
 ## Summary
 
 NRV_summary turns the outputs of replicate landscape simulations into the natural range of variation (NRV) of a set of landscape measures, and compares today's landscape with that range.
-The NRV is the spread of landscape conditions under a natural disturbance regime, used as a reference against which current conditions and management are judged [@Landres:1999; @Keane:2009].
-Where the historical record is too short or too altered to show that spread, it can be estimated by simulating the landscape over many centuries [@Keane:2009; @Keane:2018].
+The NRV is the spread of landscape conditions under a natural disturbance regime, used as a reference against which current conditions and management are judged ([Landres *et al.* 1999](#ref-Landres:1999); [Keane *et al.* 2009](#ref-Keane:2009)).
+Where the historical record is too short or too altered to show that spread, it can be estimated by simulating the landscape over many centuries ([Keane *et al.* 2009](#ref-Keane:2009), [2018](#ref-Keane:2018)).
 In this module, the range of a measure is what the replicate simulations give over the NRV years, late in the run; the current condition is the replicates' shared starting state (simulation year 0), with urban land removed when a current land-cover map is supplied.
 
 The module runs in two modes, set by the `mode` parameter:
@@ -60,10 +57,10 @@ Seven other analyses are opt-in through `postprocessEvents`: the LandWeb summari
 ## Requirements
 
 The module lists the packages it needs in its `reqdPkgs` metadata.
-Table \@ref(tab:reqdPkgs-NRV-summary) gives those that need at least a given version.
+Table <a href="#tab:reqdPkgs-NRV-summary">1</a> gives those that need at least a given version.
 
 <table class="table" style="width: auto !important; margin-left: auto; margin-right: auto;">
-<caption>(\#tab:reqdPkgs-NRV-summary)Packages (ref:NRV-summary) needs at a minimum version, as its reqdPkgs state them.</caption>
+<caption><span id="tab:reqdPkgs-NRV-summary"></span>Table 1: Packages <em>NRV_summary</em> needs at a minimum version, as its reqdPkgs state them.</caption>
  <thead>
   <tr>
    <th style="text-align:left;"> package </th>
@@ -80,7 +77,12 @@ Table \@ref(tab:reqdPkgs-NRV-summary) gives those that need at least a given ver
   <tr>
    <td style="text-align:left;"> LandWebUtils </td>
    <td style="text-align:left;"> PredictiveEcology/LandWebUtils@development </td>
-   <td style="text-align:left;"> 1.0.3.9045 </td>
+   <td style="text-align:left;"> 1.1.1 </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> fireregimetools </td>
+   <td style="text-align:left;"> FOR-CAST/fireregimetools@main </td>
+   <td style="text-align:left;"> 0.1.0.9008 </td>
   </tr>
   <tr>
    <td style="text-align:left;"> nrvtools </td>
@@ -137,10 +139,10 @@ Year 0 is the current condition throughout; it is never part of an envelope.
 
 ## Inputs
 
-Table \@ref(tab:moduleInputs-NRV-summary) lists the module's input objects.
+Table <a href="#tab:moduleInputs-NRV-summary">2</a> lists the module's input objects.
 
 <table class="table" style="margin-left: auto; margin-right: auto;">
-<caption>(\#tab:moduleInputs-NRV-summary)List of (ref:NRV-summary) input objects and their description.</caption>
+<caption><span id="tab:moduleInputs-NRV-summary"></span>Table 2: List of <em>NRV_summary</em> input objects and their description.</caption>
  <thead>
   <tr>
    <th style="text-align:left;"> objectName </th>
@@ -184,6 +186,12 @@ Table \@ref(tab:moduleInputs-NRV-summary) lists the module's input objects.
    <td style="text-align:left;"> reportingPolygons </td>
    <td style="text-align:left;"> list </td>
    <td style="text-align:left;"> reporting polygons for post-processing (required with `mode = 'multi'`) </td>
+   <td style="text-align:left;"> NA </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> reportingWeights </td>
+   <td style="text-align:left;"> SpatRaster </td>
+   <td style="text-align:left;"> (FireSense, optional) a weight from 0 to 1 per pixel on the grid of `pixelGroupMap`: how much of the pixel belongs to this run's report, for an ELF whose reporting area overlaps its neighbours'. With `standGroupsCol`, the stand-level measures of each unit of a reporting layer are weighted by it (see R/fireSense_stand.R). </td>
    <td style="text-align:left;"> NA </td>
   </tr>
   <tr>
@@ -261,11 +269,11 @@ Besides the snapshots the replicates saved, mode 'multi' reads two kinds of file
 
 ## Parameters
 
-Table \@ref(tab:moduleParams-NRV-summary) lists every parameter with its default and range.
+Table <a href="#tab:moduleParams-NRV-summary">3</a> lists every parameter with its default and range.
 The subsections below say what each does and when to change it.
 
 <table class="table" style="margin-left: auto; margin-right: auto;">
-<caption>(\#tab:moduleParams-NRV-summary)List of (ref:NRV-summary) parameters and their description.</caption>
+<caption><span id="tab:moduleParams-NRV-summary"></span>Table 3: List of <em>NRV_summary</em> parameters and their description.</caption>
  <thead>
   <tr>
    <th style="text-align:left;"> paramName </th>
@@ -531,6 +539,105 @@ The subsections below say what each does and when to change it.
    <td style="text-align:left;"> TRUE </td>
   </tr>
   <tr>
+   <td style="text-align:left;"> nationalReportingLayers </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;">  </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (mode = 'multi'; FireSense) layers of `LandWebUtils::nationalReportingLayers()` to add to `reportingPolygons`, by `NAME_SHORT`: any of 'Province', 'Ecozone', 'Protected', 'BorealCaribou', 'Intact' and 'Intact2000' (intact forest in 2025 and 2000; with `sofIndicators`, csv/sof/Intact/intact_extent.csv gives its loss). Each is clipped to `studyAreaReporting`. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> nationalReportingLayersPath </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense) where the national layers are downloaded; `NA` is `inputPath(sim)`. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> sofIndicators </td>
+   <td style="text-align:left;"> logical </td>
+   <td style="text-align:left;"> FALSE </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense) the State of the Forest indicator outputs: intact_extent.csv, the stand-level measures `bigOld`, `youngRecent` and `burnedRecent`, and the `sofIndicator` column of the nrvComparison tables. FALSE writes none of them. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> standOnlyLayers </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> Protected </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense) national reporting layers summarised only by the FireSense stand-level measures, not by the landscape and patch metrics. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> landscapeMap </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> vegType </td>
+   <td style="text-align:left;"> vegType,.... </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (mode = 'multi'; FireSense) the map of the 'lm' event: 'vegType' (the module's landscapeMetrics()) or 'forest' (forest / non-forest maps from the saved stand-age maps, non-forest being a stand age below `fragmentationAgeThreshold` or no cohorts; only the forest class is reported, as `forest_&lt;metric&gt;`, e.g. `forest_ed` with `landscapeMetricFuns = "lsm_c_ed"`). See R/fireSense_forestMaps.R. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> landscapeMetricFuns </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> lsm_l_ar.... </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense) with `landscapeMap = "forest"`, the landscapemetrics functions passed as `funList` to `nrvtools::nrv_metrics_landscape()`. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> fragmentationAgeThreshold </td>
+   <td style="text-align:left;"> numeric </td>
+   <td style="text-align:left;"> 20 </td>
+   <td style="text-align:left;"> 0 </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense) with `landscapeMap = "forest"`: a stand age (years) below this is non-forest. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> standGroupsCol </td>
+   <td style="text-align:left;"> character </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense) when set, the `st` event reports the FireSense stand-level measures (R/fireSense_stand.R): the column of `sim$sppEquiv` that groups the simulated species into the cover types reported (e.g. "Type": Conifer, Deciduous, and Mixed), `lead_&lt;type&gt;` being the share of the forested area each leads; also `biomass_&lt;species&gt;`, per-unit tables of each reporting layer with units.csv, and `reportingWeights`. NA: the module's own standMetrics(). </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> standTopSpecies </td>
+   <td style="text-align:left;"> integer </td>
+   <td style="text-align:left;"> 3 </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense, with `standGroupsCol`) the `standTopSpecies` species with the largest share of the biomass in the current condition get a `biomass_&lt;species&gt;` measure; NA keeps all. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> bigTreedQuantile </td>
+   <td style="text-align:left;"> numeric </td>
+   <td style="text-align:left;"> 0.75 </td>
+   <td style="text-align:left;"> 0 </td>
+   <td style="text-align:left;"> 1 </td>
+   <td style="text-align:left;"> (FireSense, with `standGroupsCol` and `sofIndicators`) a stand is big-treed old forest (`bigOld`) when it is in the oldest age class and its biomass is at least this quantile of the biomass of the oldest class in the current condition. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;"> recentFireYears </td>
+   <td style="text-align:left;"> integer </td>
+   <td style="text-align:left;"> 1985, 2024 </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> NA </td>
+   <td style="text-align:left;"> (FireSense, with `standGroupsCol` and `sofIndicators`) the observed fire years (NBAC) of the current condition of `burnedRecent`; their number is also the window of `burnedRecent` and `youngRecent` in the simulations. </td>
+   <td style="text-align:left;"> TRUE </td>
+  </tr>
+  <tr>
    <td style="text-align:left;"> .plots </td>
    <td style="text-align:left;"> character </td>
    <td style="text-align:left;"> screen </td>
@@ -593,7 +700,7 @@ The subsections below say what each does and when to change it.
   Each mode needs its own simulation.
 - `summaryPeriod` (start + `c(700, 1000)`): the first and last summary times.
   `init` stops if either lies outside the run.
-  The summaries describe the landscape under its disturbance regime, not its drift away from the starting (current) landscape, so the period lies late in the run [@Keane:2009; @Keane:2018]; the `stability` event checks whether metrics still trend there.
+  The summaries describe the landscape under its disturbance regime, not its drift away from the starting (current) landscape, so the period lies late in the run ([Keane *et al.* 2009](#ref-Keane:2009), [2018](#ref-Keane:2018)); the `stability` event checks whether metrics still trend there.
 - `summaryInterval` (100): years between summary times.
   The snapshots are meant to be nearly independent samples of the landscape, so set it no shorter than the recommended thinning that the `autocorr` event gives.
   A shorter interval gives more snapshots, more files and longer summaries.
@@ -670,17 +777,15 @@ The metric calculations of `lm`, `pm`, `lw` and `bc` are wrapped in `reproducibl
 
 ## Events
 
-Table \@ref(tab:events-NRV-summary) lists the events in the order they run within their mode.
+Table <a href="#tab:events-NRV-summary">4</a> lists the events in the order they run within their mode.
 In mode 'multi', every analysis is scheduled at the end of the simulation, in this order, followed by `postprocess` and `plot`; `stability` runs last.
 
-Table: (\#tab:events-NRV-summary) The events of (ref:NRV-summary), in run order.
-
 | Event | `postprocessEvents` value | Mode | Default | What it does |
-|---|---|---|---|---|
-| `init` | | both | always | checks the parameters; in mode 'multi', finds the replicate files |
-| `map_generators` | | single | always | vegetation-type and stand-age maps |
-| `save_single` | | single | always | writes the snapshots |
-| `annual_series` | | single | `recordAnnualSeries = TRUE` | one row of landscape scalars per year |
+|----|----|----|----|----|
+| `init` |  | both | always | checks the parameters; in mode 'multi', finds the replicate files |
+| `map_generators` |  | single | always | vegetation-type and stand-age maps |
+| `save_single` |  | single | always | writes the snapshots |
+| `annual_series` |  | single | `recordAnnualSeries = TRUE` | one row of landscape scalars per year |
 | `animation` | `am` | multi | opt-in | stand-age GIF |
 | `postprocess_lm` | `lm` | multi | yes | landscape metrics |
 | `postprocess_pm` | `pm` | multi | yes | patch and class metrics |
@@ -690,9 +795,11 @@ Table: (\#tab:events-NRV-summary) The events of (ref:NRV-summary), in run order.
 | `postprocess_st` | `st` | multi | opt-in | stand-level measures |
 | `postprocess_autocorr` | `autocorr` | multi | opt-in | autocorrelation of the annual series |
 | `postprocess_cc` | `cc` | multi | opt-in | every lm and st metric of a unit against the NRV |
-| `postprocess` | | multi | always | registers the files written as outputs |
-| `plot` | | multi | always | envelope and summary figures |
+| `postprocess` |  | multi | always | registers the files written as outputs |
+| `plot` |  | multi | always | envelope and summary figures |
 | `postprocess_stability` | `stability` | multi | opt-in | trend test over the end of the NRV years |
+
+<span id="tab:events-NRV-summary"></span>Table 4: The events of <em>NRV_summary</em>, in run order.
 
 ### init
 
@@ -732,11 +839,11 @@ The year-0 row is taken at the end of year 0 from the cohorts, so its ages are t
 
 ### postprocess_lm: landscape metrics (default)
 
-For each reporting layer and unit, the `lm` event computes ten landscape-level metrics of the vegetation-type map of every replicate and summary time, with landscapemetrics [@Hesselbarth:2019; @R-landscapemetrics] through `nrvtools::nrv_metrics_landscape()`:
+For each reporting layer and unit, the `lm` event computes ten landscape-level metrics of the vegetation-type map of every replicate and summary time, with landscapemetrics ([Hesselbarth *et al.* 2019](#ref-Hesselbarth:2019), [2025](#ref-R-landscapemetrics)) through `nrvtools::nrv_metrics_landscape()`:
 
 - mean and standard deviation of patch area (`lsm_l_area_mn`, `lsm_l_area_sd`);
 - aggregation index (`lsm_l_ai`);
-- patch cohesion index (`lsm_l_cohesion`) [@Schumaker:1996];
+- patch cohesion index (`lsm_l_cohesion`) ([Schumaker 1996](#ref-Schumaker:1996));
 - conditional entropy (`lsm_l_condent`);
 - mean, standard deviation and coefficient of variation of core area (`lsm_l_core_mn`, `lsm_l_core_sd`, `lsm_l_core_cv`);
 - edge density (`lsm_l_ed`);
@@ -811,7 +918,7 @@ The `autocorr` event estimates how far apart the summary snapshots must be to be
 It reads the `annualSeries.csv` files found in the replicate folders; a file left by an earlier run with `recordAnnualSeries = TRUE` is read if the folder was not cleared.
 A replicate whose file does not cover the NRV years is left out with a warning, and a series missing from a replicate's file is left out with a message.
 
-`csv/autocorrelation/autocorrelation.csv` is computed by `nrvtools::autocorr_summary()` [@R-nrvtools; @R-base] over the NRV years, with the summary times in them as the snapshots.
+`csv/autocorrelation/autocorrelation.csv` is computed by `nrvtools::autocorr_summary()` ([Chubaty 2026](#ref-R-nrvtools); [R Core Team 2026](#ref-R-base)) over the NRV years, with the summary times in them as the snapshots.
 It has one row per series:
 
 - `phi`, the pooled lag-1 autocorrelation over the NRV years (cut to between 0 and 0.999), and `tau`, the autocorrelation time it implies, `(1 + phi) / (1 - phi)`;
@@ -855,7 +962,7 @@ It runs after `plot`, which empties its folder.
 
 The `am` event animates the first replicate's stand-age maps of the `timeSeriesTimes` years.
 Each frame is binned into the age classes (a class starts at its cut-off; the last runs on to any age), coloured from young to old with the RdYlGn palette, and the GIF is written as `standAge_animation.gif` in the module's figure folder, `figurePath(sim)`.
-It is encoded with gifski [@R-gifski], which needs no external program.
+It is encoded with gifski ([Ooms *et al.* 2025](#ref-R-gifski)), which needs no external program.
 Without frames the event warns and writes nothing.
 
 ### postprocess_on
@@ -889,7 +996,7 @@ Of the summaries, the year-0 stand-age map enters the current condition of the `
 **Urban land.**
 The simulation imputes urban pixels to their nearest forest type, so the replicates approximate a landscape without urban land.
 Reported unchanged, year 0 would count that imputed forest as forest today.
-In mode 'multi', when `LandTypeCC_reporting` is supplied, `init` masks the urban pixels (class 17) of the 2020 Land Cover of Canada [@NRCan:2022landcover] out of the year-0 vegetation-type, stand-age and time-since-fire maps, and writes the masked copies to `<outputPath>/_cc/<rep>/`; the `lm`, `pm`, `lw` and `st` events read those.
+In mode 'multi', when `LandTypeCC_reporting` is supplied, `init` masks the urban pixels (class 17) of the 2020 Land Cover of Canada ([Natural Resources Canada 2022](#ref-NRCan:2022landcover)) out of the year-0 vegetation-type, stand-age and time-since-fire maps, and writes the masked copies to `<outputPath>/_cc/<rep>/`; the `lm`, `pm`, `lw` and `st` events read those.
 The `bc` event masks its year-0 seral map the same way, after building it from the first replicate's year-0 cohorts and pixel-group map, and writes it to the same folder.
 This is how LandWeb's preamble builds the two land-cover layers, both from the 2020 Land Cover of Canada; the module does not control it.
 The preamble's remap sends every urban pixel to class 99, which the simulation imputes to the nearest forest type, whatever the simulation's own land cover says there.
@@ -910,7 +1017,7 @@ The summaries assume that over the NRV years the landscape varies about a steady
 Two opt-in checks test that assumption from different sides.
 
 **Stability** (`"stability"` in `postprocessEvents`) asks whether a series still trends over the last `stabilityWindow` of the NRV years.
-For each series, the values of all replicates are pooled, and the trend is tested with the Mann-Kendall test, Kendall's rank correlation of value with time [@Mann:1945; @Kendall:1938], and sized with the Theil-Sen slope, the median of the slopes between all pairs of points at different times (pairs from different replicates at the same time are left out) [@Theil:1992; @Sen:1968].
+For each series, the values of all replicates are pooled, and the trend is tested with the Mann-Kendall test, Kendall's rank correlation of value with time ([Kendall 1938](#ref-Kendall:1938); [Mann 1945](#ref-Mann:1945)), and sized with the Theil-Sen slope, the median of the slopes between all pairs of points at different times (pairs from different replicates at the same time are left out) ([Sen 1968](#ref-Sen:1968); [Theil 1992](#ref-Theil:1992)).
 Both use ranks and medians, so one odd replicate or a skewed metric does not decide the verdict, and pooling the replicates keeps their spread in the test, so a noisy series needs a larger trend to be significant.
 A series is "still changing" when its trend is significant (p below `stabilityAlpha`) and its fitted change, the slope times the years from the first to the last summary time in the window, is more than `stabilityMinChange` of its range there (largest minus smallest value of all replicates in the window).
 A significant but small trend is flagged "stable".
@@ -919,19 +1026,19 @@ The thresholds (alpha 0.05, a change of 10% of the range, the last half of the N
 The window is not the NRV: it only sets where the check looks.
 
 **Autocorrelation** (`recordAnnualSeries = TRUE` in the replicates, and `"autocorr"` in `postprocessEvents`) asks how far apart the snapshots must be to be nearly independent.
-Spacing the snapshots so that they are nearly independent follows @Keane:2009.
+Spacing the snapshots so that they are nearly independent follows Keane *et al.* ([2009](#ref-Keane:2009)).
 Spacing them by the autocorrelation time, as the output of a Markov chain Monte Carlo sampler is thinned, is a design choice of the module.
 Maps saved every year would measure that at the cost of far too much data, so a few landscape scalars are recorded every year instead (see [annual_series](#annual_series-mode-single-opt-in)).
 The replicates are treated as realisations of one process: each series is centred on the mean of all replicates and NRV years, and the variance is pooled over the replicates.
 A replicate's own mean would pull the sample autocorrelation toward 0, the more so the longer the autocorrelation time is against the series.
-The autocorrelations and the measures below are computed in R by nrvtools' `autocorr_summary()` [@R-nrvtools; @R-base]: it takes the autocorrelations with `autocorr_acf()`, Geyer's estimate with `autocorr_time()` and the effective numbers of snapshots with `ess_ar1()`.
-The autocorrelation time is the integrated autocorrelation time [@Sokal:1997], taken here as 1 plus twice the sum of the autocorrelations at lags 1 and above; that is twice Sokal's `tau_int`, which he defines as 1/2 plus that sum.
+The autocorrelations and the measures below are computed in R by nrvtools' `autocorr_summary()` ([Chubaty 2026](#ref-R-nrvtools); [R Core Team 2026](#ref-R-base)): it takes the autocorrelations with `autocorr_acf()`, Geyer's estimate with `autocorr_time()` and the effective numbers of snapshots with `ess_ar1()`.
+The autocorrelation time is the integrated autocorrelation time ([Sokal 1997](#ref-Sokal:1997)), taken here as 1 plus twice the sum of the autocorrelations at lags 1 and above; that is twice Sokal's `tau_int`, which he defines as 1/2 plus that sum.
 The module computes it for the exponential decay `phi^lag` of a first-order autoregressive series whose lag-1 autocorrelation is the pooled `phi`, which gives `tau = (1 + phi) / (1 - phi)`; no curve is fitted, and `ar1Misfit` says how far the measured autocorrelation departs from that decay.
-Geyer's initial monotone sequence estimate [@Geyer:1992], which sums the measured autocorrelations in pairs, made non-increasing, up to the first pair sum that is not positive, is given as `tauGeyer` for comparison; it is noisy for short series.
+Geyer's initial monotone sequence estimate ([Geyer 1992](#ref-Geyer:1992)), which sums the measured autocorrelations in pairs, made non-increasing, up to the first pair sum that is not positive, is given as `tauGeyer` for comparison; it is noisy for short series.
 The effective number of independent snapshots (`effectiveSnapshots`) is the number of snapshots times `(1 - r) / (1 + r)`, where `r` is the correlation of snapshots `summaryInterval` years apart, cut to between 0 and 0.999.
-This is the large-sample form for a first-order autoregressive series of snapshots [@Bayley:1946].
+This is the large-sample form for a first-order autoregressive series of snapshots ([Bayley & Hammersley 1946](#ref-Bayley:1946)).
 That large-sample formula is too low when a replicate has few snapshots against the autocorrelation time: for `n` snapshots per replicate it gives fewer than 1 per replicate once `r` is above `(n - 1) / (n + 1)`, which is 0.75 at 7 snapshots per replicate (LandWeb's summary times, every 50 years from 700 to 1000).
-`effectiveSnapshotsFinite` gives, per replicate, `n / (1 + 2 * sum((1 - k / n) * r^k))` [@Bayley:1946; @Thiebaux:1984], the sum over lags `k = 1, ..., n - 1`, added up over the replicates.
+`effectiveSnapshotsFinite` gives, per replicate, `n / (1 + 2 * sum((1 - k / n) * r^k))` ([Bayley & Hammersley 1946](#ref-Bayley:1946); [Thiébaux & Zwiers 1984](#ref-Thiebaux:1984)), the sum over lags `k = 1, ..., n - 1`, added up over the replicates.
 It is exact for the mean of `n` consecutive values of a stationary AR(1) series, and lies between 1 and `n` per replicate.
 The recommended thinning is the largest `tau`, rounded up; set `summaryInterval` at or above it.
 If the replicates' means differ, the common mean counts that difference as autocorrelation, which errs toward more thinning.
@@ -950,7 +1057,7 @@ The files are registered as outputs (`outputs(sim)`).
 Each replicate writes to its `outputPath(sim)`:
 
 | File | Type | Written at |
-|---|---|---|
+|----|----|----|
 | `sppColorVect_year<YYYY>.qs2`, `sppEquiv_year<YYYY>.qs2` | qs2 | year 0 |
 | `speciesLayers_year<YYYY>.tif` | 16-bit integer | year 0 |
 | `standAgeMap_year<YYYY>.tif` | 16-bit integer | year 0, each summary time, the end, each `timeSeriesTimes` year |
@@ -967,7 +1074,7 @@ Each replicate writes to its `outputPath(sim)`:
 Mode 'multi' writes most of its files to `postprocess/`, beside its own `outputPath(sim)` (in LandWeb, `outputs/<studyArea>/postprocess/` beside `outputs/<studyArea>/mainSim/`).
 `<layer>` is a reporting-polygon layer's name, `<rep>` a replicate folder, `<refCode>` the analysis and layer (`<kind>_` and the layer name with each run of characters other than letters and digits replaced by `_`, and any leading or trailing `_` removed, from `LandWebUtils::refCodeFor()`), and `_CC` marks the current condition.
 
-```text
+``` text
 <outputPath>/                          the replicate folders' parent
   rep01/ ... repNN/                    written by mode 'single'; read here
     seralStageMap[-sieve<N>]_year<YYYY>.tif       bc
@@ -1071,52 +1178,52 @@ Mode 'multi' reads both formats with `nrvtools::read_cohort_data()`:
 
 Choosing a format: keep `.qs2` unless the cohorts are to be read by other software or queried across years.
 Parquet is an open columnar format that other software reads directly (e.g. Python's pyarrow, pandas or polars, and DuckDB); there `speciesCode` and `ecoregionGroup` are dictionary-encoded strings, and R gets its factors back.
-Table \@ref(tab:cohortFormats-NRV-summary) gives measurements on InterlakePlain's cohortData (4 files of 330,000-496,000 rows by 7 columns; medians of 5 runs; nrvtools 0.5.0, arrow's defaults).
+Table <a href="#tab:cohortFormats-NRV-summary">5</a> gives measurements on InterlakePlain's cohortData (4 files of 330,000-496,000 rows by 7 columns; medians of 5 runs; nrvtools 0.5.0, arrow's defaults).
 They were taken once, by hand, and do not change with the code.
 
-Table: (\#tab:cohortFormats-NRV-summary) Size and speed of the two cohortData formats, measured on InterlakePlain's cohortData.
+|  | `.qs2` | parquet |
+|----|----|----|
+| size of a file | 1.4-2.0 MB | 2.6-8.1 MB (about 4 times; 1.4 times for the year-0 file, which is sorted by species) |
+| all of InterlakePlain's cohortData | 231 MB | 856 MB |
+| write a file | 0.04-0.08 s | 0.15-0.46 s |
+| read a file, all columns | 0.02-0.03 s | 0.04-0.37 s (4 of 7 columns: no faster) |
+| query the 4 files (age \>= 100; sum of B by year and species) | 0.35 s (read each, then filter) | 0.15 s (`arrow::open_dataset()`) |
 
-|                                                         | `.qs2`                          | parquet                            |
-|---------------------------------------------------------|---------------------------------|------------------------------------|
-| size of a file                                          | 1.4-2.0 MB                      | 2.6-8.1 MB (about 4 times; 1.4 times for the year-0 file, which is sorted by species) |
-| all of InterlakePlain's cohortData                      | 231 MB                          | 856 MB                             |
-| write a file                                            | 0.04-0.08 s                     | 0.15-0.46 s                        |
-| read a file, all columns                                | 0.02-0.03 s                     | 0.04-0.37 s (4 of 7 columns: no faster) |
-| query the 4 files (age >= 100; sum of B by year and species) | 0.35 s (read each, then filter) | 0.15 s (`arrow::open_dataset()`) |
+<span id="tab:cohortFormats-NRV-summary"></span>Table 5: Size and speed of the two cohortData formats, measured on InterlakePlain's cohortData.
 
 ## Methods
 
 **Landscape and patch metrics.**
-The `lm`, `pm` and `bc` metrics are computed with landscapemetrics [@Hesselbarth:2019; @R-landscapemetrics], which reimplements the metrics of FRAGSTATS [@McGarigal:1995] in R and adds others.
-The aggregation index, the patch cohesion index and conditional entropy are not among the 1995 FRAGSTATS metrics: the aggregation index is that of @He:2000, the patch cohesion index that of @Schumaker:1996, and conditional entropy is from the information-theory framework of @Nowosad:2019.
+The `lm`, `pm` and `bc` metrics are computed with landscapemetrics ([Hesselbarth *et al.* 2019](#ref-Hesselbarth:2019), [2025](#ref-R-landscapemetrics)), which reimplements the metrics of FRAGSTATS ([McGarigal & Marks 1995](#ref-McGarigal:1995)) in R and adds others.
+The aggregation index, the patch cohesion index and conditional entropy are not among the 1995 FRAGSTATS metrics: the aggregation index is that of He *et al.* ([2000](#ref-He:2000)), the patch cohesion index that of Schumaker ([1996](#ref-Schumaker:1996)), and conditional entropy is from the information-theory framework of Nowosad & Stepinski ([2019](#ref-Nowosad:2019)).
 Each metric is taken on the map cut and masked to one reporting unit, with landscapemetrics' defaults: patches join cells that share an edge or a corner (8 directions), core area excludes a one-cell edge, and conditional entropy uses the 4 cells that share an edge.
 The `lw` large patches use the connectivity of `patchDirections` instead, 4 directions by default, as LandWeb's v2 summaries did.
 The large-patch and age-class summaries of `lw` are the module's own definitions.
 
 **Vegetation type and stand age.**
-The leading vegetation type and the biomass-weighted stand age of each pixel are those of LandR's `vegTypeMapGenerator()` and `standAgeMapGenerator()` [@R-LandR].
+The leading vegetation type and the biomass-weighted stand age of each pixel are those of LandR's `vegTypeMapGenerator()` and `standAgeMapGenerator()` ([McIntire *et al.* 2026](#ref-R-LandR)).
 
 **Envelopes.**
-For each unit, metric and summary time, the envelope summarises the values in the aggregates, their mean, standard deviation, minimum, quartiles, median and maximum, with `nrvtools::summarize_nrv()` [@R-nrvtools].
+For each unit, metric and summary time, the envelope summarises the values in the aggregates, their mean, standard deviation, minimum, quartiles, median and maximum, with `nrvtools::summarize_nrv()` ([Chubaty 2026](#ref-R-nrvtools)).
 For `lm` and `pm` there is one value per replicate, so the envelope spans the replicates; the `lw` summaries pool the replicates and the NRV years, and the `bc` envelopes pool every patch of every replicate.
-The quartiles are type 7 quantiles, the default of R's `stats::quantile()` [@R-base]; that choice is the module's.
+The quartiles are type 7 quantiles, the default of R's `stats::quantile()` ([R Core Team 2026](#ref-R-base)); that choice is the module's.
 In `pm`, a patch-level metric enters as each replicate's mean over its patches.
 The envelope boxplots draw whiskers from minimum to maximum, so they span every value summarised; the `pm` per-class pages and the `lw` boxplots draw them to the furthest value within 1.5 times the interquartile range.
 The NRV range of a measure and the inside/above/below rule are described in [The current condition](#the-current-condition).
 
 **Trend and autocorrelation.**
-The stability check uses the Mann-Kendall test [@Mann:1945; @Kendall:1938], computed with R's `stats::cor.test()` [@R-base], and the Theil-Sen slope [@Theil:1992; @Sen:1968]; the autocorrelation check uses the integrated autocorrelation time [@Sokal:1997], with Geyer's initial monotone sequence estimate [@Geyer:1992], and the effective number of independent samples of an autocorrelated series [@Bayley:1946; @Thiebaux:1984].
+The stability check uses the Mann-Kendall test ([Kendall 1938](#ref-Kendall:1938); [Mann 1945](#ref-Mann:1945)), computed with R's `stats::cor.test()` ([R Core Team 2026](#ref-R-base)), and the Theil-Sen slope ([Sen 1968](#ref-Sen:1968); [Theil 1992](#ref-Theil:1992)); the autocorrelation check uses the integrated autocorrelation time ([Sokal 1997](#ref-Sokal:1997)), with Geyer's initial monotone sequence estimate ([Geyer 1992](#ref-Geyer:1992)), and the effective number of independent samples of an autocorrelated series ([Bayley & Hammersley 1946](#ref-Bayley:1946); [Thiébaux & Zwiers 1984](#ref-Thiebaux:1984)).
 [Is the run long enough?](#is-the-run-long-enough) gives the details and the module's thresholds.
 
 **Software.**
-The module is a SpaDES module [@R-SpaDES.core] for R [@R-base], built in the PERFICT approach to ecological modelling [@McIntire:2022; @Barros2023].
-It reads and writes maps with terra [@R-terra], which also sieves the seral-stage maps, and reporting polygons with sf [@Pebesma:2018; @Pebesma:2023]; it stores the per-replicate metrics with arrow [@R-arrow] and tables with data.table [@R-data.table]; it draws the figures with ggplot2 [@Wickham:2016] in parallel with future [@Bengtsson:2021], and the animation with gifski [@R-gifski].
-nrvtools [@R-nrvtools] holds the metric, summary, autocorrelation and figure functions, and LandWebUtils [@R-LandWebUtils] the reporting groups and the names of the outputs.
+The module is a SpaDES module ([Chubaty & McIntire 2026](#ref-R-SpaDES.core)) for R ([R Core Team 2026](#ref-R-base)), built in the PERFICT approach to ecological modelling ([McIntire *et al.* 2022](#ref-McIntire:2022); [Barros *et al.* 2023](#ref-Barros2023)).
+It reads and writes maps with terra ([Hijmans *et al.* 2026](#ref-R-terra)), which also sieves the seral-stage maps, and reporting polygons with sf ([Pebesma 2018](#ref-Pebesma:2018); [Pebesma & Bivand 2023](#ref-Pebesma:2023)); it stores the per-replicate metrics with arrow ([Richardson *et al.* 2026](#ref-R-arrow)) and tables with data.table ([Barrett *et al.* 2026](#ref-R-data.table)); it draws the figures with ggplot2 ([Wickham 2016](#ref-Wickham:2016)) in parallel with future ([Bengtsson 2021](#ref-Bengtsson:2021)), and the animation with gifski ([Ooms *et al.* 2025](#ref-R-gifski)).
+nrvtools ([Chubaty 2026](#ref-R-nrvtools)) holds the metric, summary, autocorrelation and figure functions, and LandWebUtils ([McIntire & Chubaty 2026](#ref-R-LandWebUtils)) the reporting groups and the names of the outputs.
 
 ## Troubleshooting
 
 | Message | Cause and fix |
-|---|---|
+|----|----|
 | `summaryPeriod values are outside the range of simulation times` | `summaryPeriod` must lie within the run; in mode 'multi', give the simList the replicates' start and end. The same holds for `timeSeriesTimes`. |
 | `no summary time falls in the NRV years` | `nrvWindow` is too small for `summaryInterval`: raise one or lower the other. |
 | `the stability window ... holds fewer than 3 summary times` | Lower `summaryInterval` or raise `stabilityWindow`; the other events still run. |
@@ -1138,6 +1245,19 @@ nrvtools [@R-nrvtools] holds the metric, summary, autocorrelation and figure fun
 Before version 2.0.0.9102, mode 'multi' expected the summary-time maps of each replicate with four-digit years (`pixelGroupMap_year0700.tif`), while mode 'single' pads the year to the digits of the run's last year, so `init` reported the maps of a run that ends before year 1000 or after year 9999 as missing.
 It now finds each file by its year, however padded (see [Finding the replicates' files](#finding-the-replicates-files)).
 
+## FireSense additions (`R/fireSense_*.R`)
+
+This copy of the module is the `modsForFireSense` branch of PredictiveEcology/NRV_summary.
+It is FOR-CAST/NRV_summary@development plus the outputs FireSense reports, kept in their own files under `R/` (SpaDES.core reads them into the module after `NRV_summary.R`).
+Their parameters are a block of their own in `defineModule()`, and with their defaults the module behaves as FOR-CAST's.
+`NRV_summary.R` calls them from three lines, each marked `## FireSense hook`:
+
+- `R/fireSense_sof.R`, after `InitMulti()`: the national reporting layers (`nationalReportingLayers`) join `reportingPolygons`, and `sofIndicators` writes `csv/sof/Intact/intact_extent.csv`.
+- `R/fireSense_forestMaps.R`, in `postprocess_lm` with `landscapeMap = "forest"`: the landscape metrics (`landscapeMetricFuns`, e.g. forest edge density) of forest / non-forest maps made from the stand-age maps.
+- `R/fireSense_stand.R`, in `postprocess_st` with `standGroupsCol` set: cover types as shares of the forested area, species biomass shares, the State of the Forest measures, the same tables for each unit of each reporting layer (with `units.csv`), and `reportingWeights`.
+
+What FireSense computes from these tables (the share of NRV tests inside the range, one NRV per unit across several ELFs) is in the fireSense_summary module.
+
 ## Links to other modules
 
 In mode 'single', NRV_summary loads after Biomass_core (its `loadOrder`), which supplies `cohortData`, `pixelGroupMap`, `speciesLayers` and `sppColorVect`; `standAgeMap` comes from Biomass_borealDataPrep.
@@ -1156,7 +1276,7 @@ Each version was checked on LandWeb's outputs against the one before; `NEWS.md` 
 - **2.0.0.9043** (#10): `nrvWindow` sets the NRV years; the opt-in `stability` event, with `stabilityAlpha`, `stabilityMinChange` and `stabilityWindow`; the current-condition overview.
 - **2.0.0.9044** (#11): the opt-in annual series (`recordAnnualSeries`) and `autocorr` event.
 - **2.0.0.9045** (#12): the opt-in `st` and `cc` events, and `envelopeStyle = "lines"`.
-- **2.0.0.9046** (#15, #14): `cohortDataFormat = "parquet"`, and mode 'multi' reads both cohort formats; the replicate folders found are the same with SpaDES.core versions before and after it named them by id.
+- **2.0.0.9046** (#15, \#14): `cohortDataFormat = "parquet"`, and mode 'multi' reads both cohort formats; the replicate folders found are the same with SpaDES.core versions before and after it named them by id.
 - **2.0.0.9047** (#16): a cohort file is paired with its pixel-group map by folder and year however its year is padded; on the `cc` figures a unit named "NA" is kept apart from a missing unit.
 - **2.0.0.9100** (#17): the version skips to 9100 to stay clear of the PredictiveEcology fork's numbers; SpaDES.core 3.2.1.9077 is required; replicate folders are named by id inside the module; with `pm` or `bc` in the run, `init` stops if the first replicate's flammable map is not among the files found.
 - **2.0.0.9101**: this manual documents every event, parameter and output, and cites its methods.
@@ -1167,25 +1287,225 @@ Each version was checked on LandWeb's outputs against the one before; `NEWS.md` 
 
 - <https://github.com/FOR-CAST/NRV_summary/issues>
 
-## References {-}
+## References
 
-<div id="refs"></div>
+<div id="refs" class="references csl-bib-body hanging-indent" entry-spacing="0">
+
+<div id="ref-R-data.table" class="csl-entry">
+
+Barrett, T., Dowle, M., Srinivasan, A., Gorecki, J., Chirico, M., Hocking, T., *et al.* (2026). *[Data.table: Extension of ‘data.frame‘](https://doi.org/10.32614/CRAN.package.data.table)*.
+
+</div>
+
+<div id="ref-Barros2023" class="csl-entry">
+
+Barros, C., Luo, Y., Chubaty, A.M., Eddy, I.M.S., Micheletti, T., Boisvenue, C., *et al.* (2023). [Empowering ecological modellers with a PERFICT workflow: Seamlessly linking data, parameterisation, prediction, validation and visualisation](https://doi.org/10.1111/2041-210X.14034). *Methods in Ecology and Evolution*, 14, 173–188.
+
+</div>
+
+<div id="ref-Bayley:1946" class="csl-entry">
+
+Bayley, G.V. & Hammersley, J.M. (1946). [The “effective” number of independent observations in an autocorrelated time series](https://doi.org/10.2307/2983560). *Journal of the Royal Statistical Society, Series B*, 8, 184–197.
+
+</div>
+
+<div id="ref-Bengtsson:2021" class="csl-entry">
+
+Bengtsson, H. (2021). [A unifying framework for parallel and distributed processing in R using futures](https://doi.org/10.32614/RJ-2021-048). *The R Journal*, 13, 208–227.
+
+</div>
+
+<div id="ref-R-nrvtools" class="csl-entry">
+
+Chubaty, A.M. (2026). *[Nrvtools: Tools for summarizing outputs from natural range of variability simulations](https://github.com/FOR-CAST/nrvtools)*.
+
+</div>
+
+<div id="ref-R-SpaDES.core" class="csl-entry">
+
+Chubaty, A.M. & McIntire, E.J.B. (2026). *[<span class="nocase">SpaDES.core</span>: Core utilities for developing and running spatially explicit discrete event models](https://github.com/PredictiveEcology/SpaDES.core)*.
+
+</div>
+
+<div id="ref-Geyer:1992" class="csl-entry">
+
+Geyer, C.J. (1992). [Practical Markov chain Monte Carlo](https://doi.org/10.1214/ss/1177011137). *Statistical Science*, 7, 473–483.
+
+</div>
+
+<div id="ref-He:2000" class="csl-entry">
+
+He, H.S., DeZonia, B.E. & Mladenoff, D.J. (2000). [An aggregation index (AI) to quantify spatial patterns of landscapes](https://doi.org/10.1023/A:1008102521322). *Landscape Ecology*, 15, 591–601.
+
+</div>
+
+<div id="ref-R-landscapemetrics" class="csl-entry">
+
+Hesselbarth, M.H.K., Sciaini, M., Nowosad, J. & Hanss, S. (2025). *[Landscapemetrics: Landscape metrics for categorical map patterns](https://doi.org/10.32614/CRAN.package.landscapemetrics)*.
+
+</div>
+
+<div id="ref-Hesselbarth:2019" class="csl-entry">
+
+Hesselbarth, M.H.K., Sciaini, M., With, K.A., Wiegand, K. & Nowosad, J. (2019). [Landscapemetrics: An open-source R tool to calculate landscape metrics](https://doi.org/10.1111/ecog.04617). *Ecography*, 42, 1648–1657.
+
+</div>
+
+<div id="ref-R-terra" class="csl-entry">
+
+Hijmans, R.J., Brown, A., Barbosa, A.M., Cordano, E. & Dyba, K. (2026). *[Terra: Spatial data analysis](https://rspatial.org/)*.
+
+</div>
+
+<div id="ref-Keane:2009" class="csl-entry">
+
+Keane, R.E., Hessburg, P.F., Landres, P.B. & Swanson, F.J. (2009). [The use of historical range and variability (HRV) in landscape management](https://doi.org/10.1016/j.foreco.2009.05.035). *Forest Ecology and Management*, 258, 1025–1037.
+
+</div>
+
+<div id="ref-Keane:2018" class="csl-entry">
+
+Keane, R.E., Loehman, R.A., Holsinger, L.M., Falk, D.A., Higuera, P., Hood, S.M., *et al.* (2018). [Use of landscape simulation modeling to quantify resilience for ecological applications](https://doi.org/10.1002/ecs2.2414). *Ecosphere*, 9, e02414.
+
+</div>
+
+<div id="ref-Kendall:1938" class="csl-entry">
+
+Kendall, M.G. (1938). [A new measure of rank correlation](https://doi.org/10.1093/biomet/30.1-2.81). *Biometrika*, 30, 81–93.
+
+</div>
+
+<div id="ref-Landres:1999" class="csl-entry">
+
+Landres, P.B., Morgan, P. & Swanson, F.J. (1999). [Overview of the use of natural variability concepts in managing ecological systems](https://doi.org/10.1890/1051-0761(1999)009[1179:OOTUON]2.0.CO;2). *Ecological Applications*, 9, 1179–1188.
+
+</div>
+
+<div id="ref-Mann:1945" class="csl-entry">
+
+Mann, H.B. (1945). [Nonparametric tests against trend](https://doi.org/10.2307/1907187). *Econometrica*, 13, 245–259.
+
+</div>
+
+<div id="ref-McGarigal:1995" class="csl-entry">
+
+McGarigal, K. & Marks, B.J. (1995). *[FRAGSTATS: Spatial pattern analysis program for quantifying landscape structure](https://doi.org/10.2737/PNW-GTR-351)*. U.S. Department of Agriculture, Forest Service, Pacific Northwest Research Station.
+
+</div>
+
+<div id="ref-R-LandWebUtils" class="csl-entry">
+
+McIntire, E.J.B. & Chubaty, A.M. (2026). *[LandWebUtils: Helper functions for the LandWeb project](https://github.com/PredictiveEcology/LandWebUtils)*.
+
+</div>
+
+<div id="ref-R-LandR" class="csl-entry">
+
+McIntire, E.J.B., Chubaty, A.M., Barros, C. & Eddy, I.M.S. (2026). *[LandR: Landscape ecosystem modelling in r](https://landr.predictiveecology.org)*.
+
+</div>
+
+<div id="ref-McIntire:2022" class="csl-entry">
+
+McIntire, E.J.B., Chubaty, A.M., Cumming, S.G., Andison, D., Barros, C., Boisvenue, C., *et al.* (2022). [PERFICT: A re-imagined foundation for predictive ecology](https://doi.org/10.1111/ele.13994). *Ecology Letters*, 25, 1345–1351.
+
+</div>
+
+<div id="ref-NRCan:2022landcover" class="csl-entry">
+
+Natural Resources Canada. (2022). [2020 land cover of canada](https://open.canada.ca/data/en/dataset/ee1580ab-a23d-4f86-a09b-79763677eb47).
+
+</div>
+
+<div id="ref-Nowosad:2019" class="csl-entry">
+
+Nowosad, J. & Stepinski, T.F. (2019). [Information theory as a consistent framework for quantification and classification of landscape patterns](https://doi.org/10.1007/s10980-019-00830-x). *Landscape Ecology*, 34, 2091–2101.
+
+</div>
+
+<div id="ref-R-gifski" class="csl-entry">
+
+Ooms, J., Kornel Lesiński & Authors of the dependency Rust crates. (2025). *[Gifski: Highest quality GIF encoder](https://r-rust.r-universe.dev/gifski)*.
+
+</div>
+
+<div id="ref-Pebesma:2018" class="csl-entry">
+
+Pebesma, E. (2018). [Simple features for R: Standardized support for spatial vector data](https://doi.org/10.32614/RJ-2018-009). *The R Journal*, 10, 439–446.
+
+</div>
+
+<div id="ref-Pebesma:2023" class="csl-entry">
+
+Pebesma, E. & Bivand, R. (2023). *[Spatial data science: With applications in R](https://doi.org/10.1201/9780429459016)*. Chapman; Hall/CRC.
+
+</div>
+
+<div id="ref-R-base" class="csl-entry">
+
+R Core Team. (2026). *[R: A language and environment for statistical computing](https://doi.org/10.32614/R.manuals)*. R Foundation for Statistical Computing, Vienna, Austria.
+
+</div>
+
+<div id="ref-R-arrow" class="csl-entry">
+
+Richardson, N., Cook, I., Crane, N., Dunnington, D., François, R., Keane, J., *et al.* (2026). *[Arrow: Integration to ’apache’ ’arrow’](https://doi.org/10.32614/CRAN.package.arrow)*.
+
+</div>
+
+<div id="ref-Schumaker:1996" class="csl-entry">
+
+Schumaker, N.H. (1996). [Using landscape indices to predict habitat connectivity](https://doi.org/10.2307/2265590). *Ecology*, 77, 1210–1225.
+
+</div>
+
+<div id="ref-Sen:1968" class="csl-entry">
+
+Sen, P.K. (1968). [Estimates of the regression coefficient based on <span class="nocase">Kendall’s</span> tau](https://doi.org/10.1080/01621459.1968.10480934). *Journal of the American Statistical Association*, 63, 1379–1389.
+
+</div>
+
+<div id="ref-Sokal:1997" class="csl-entry">
+
+Sokal, A. (1997). [Monte Carlo methods in statistical mechanics: Foundations and new algorithms](https://doi.org/10.1007/978-1-4899-0319-8_6). In: *Functional integration*, NATO ASI series. Springer US, pp. 131–192.
+
+</div>
+
+<div id="ref-Theil:1992" class="csl-entry">
+
+Theil, H. (1992). [A rank-invariant method of linear and polynomial regression analysis](https://doi.org/10.1007/978-94-011-2546-8_20). In: *Henri theil’s contributions to economics and econometrics*, Advanced studies in theoretical and applied econometrics. Springer Netherlands, pp. 345–381.
+
+</div>
+
+<div id="ref-Thiebaux:1984" class="csl-entry">
+
+Thiébaux, H.J. & Zwiers, F.W. (1984). [The interpretation and estimation of effective sample size](https://doi.org/10.1175/1520-0450(1984)023<0800:TIAEOE>2.0.CO;2). *Journal of Climate and Applied Meteorology*, 23, 800–811.
+
+</div>
+
+<div id="ref-Wickham:2016" class="csl-entry">
+
+Wickham, H. (2016). *[ggplot2: Elegant graphics for data analysis](https://doi.org/10.1007/978-3-319-24277-4)*. Springer-Verlag New York.
+
+</div>
+
+</div>
 
 ## Appendix: events as read from the code
 
 The figures and table below are generated from the module code when this manual is rendered, with the default parameters, so they show only the events that run by default; [Events](#events) describes the others.
 
-
-
 <div class="figure">
-<img src="figures/NRV_summary_eventFlow.png" alt="(ref:NRV-summary) events, as read from the module code with its default parameters." width="100%" />
-<p class="caption">(\#fig:eventFlow-NRV-summary)(ref:NRV-summary) events, as read from the module code with its default parameters.</p>
+
+<img src="figures/NRV_summary_eventFlow.png" alt="NRV_summary events, as read from the module code with its default parameters." width="100%" />
+<p class="caption"><span id="fig:eventFlow-NRV-summary"></span>Figure 1: <em>NRV_summary</em> events, as read from the module code with its default parameters.</p>
+
 </div>
 
-Table \@ref(tab:eventObjects-NRV-summary) lists, for each object, the code that writes it and the code that only reads it.
+Table <a href="#tab:eventObjects-NRV-summary">6</a> lists, for each object, the code that writes it and the code that only reads it.
 
 <table class="table" style="width: auto !important; border-bottom: 0;">
-<caption>(\#tab:eventObjects-NRV-summary)Where each object of (ref:NRV-summary) is written and read, in run order.</caption>
+<caption><span id="tab:eventObjects-NRV-summary"></span>Table 6: Where each object of <em>NRV_summary</em> is written and read, in run order.</caption>
  <thead>
   <tr>
    <th style="text-align:left;"> Object </th>
@@ -1203,7 +1523,7 @@ Table \@ref(tab:eventObjects-NRV-summary) lists, for each object, the code that 
   <tr>
    <td style="text-align:left;padding-left: 2em;" indentlevel="1"> LandTypeCC_reporting </td>
    <td style="text-align:left;">  </td>
-   <td style="text-align:left;"> init: InitMulti() (multi) </td>
+   <td style="text-align:left;"> init: InitMulti() (multi), postprocess_lm (multi) </td>
   </tr>
   <tr>
    <td style="text-align:left;padding-left: 2em;" indentlevel="1"> outputsDF </td>
@@ -1212,13 +1532,18 @@ Table \@ref(tab:eventObjects-NRV-summary) lists, for each object, the code that 
   </tr>
   <tr>
    <td style="text-align:left;padding-left: 2em;" indentlevel="1"> reportingPolygons </td>
-   <td style="text-align:left;">  </td>
+   <td style="text-align:left;"> init: fireSenseInitMulti() (multi) </td>
    <td style="text-align:left;"> init: InitMulti() (multi), init (own code), plot (multi), postprocess_lm (multi), postprocess_pm (multi) </td>
   </tr>
   <tr>
    <td style="text-align:left;padding-left: 2em;" indentlevel="1"> sppColorVectReporting </td>
    <td style="text-align:left;">  </td>
    <td style="text-align:left;"> init: InitMulti() (multi) </td>
+  </tr>
+  <tr>
+   <td style="text-align:left;padding-left: 2em;" indentlevel="1"> studyAreaReporting </td>
+   <td style="text-align:left;">  </td>
+   <td style="text-align:left;"> init: fireSenseInitMulti() (multi), map_generators (single), postprocess_lm (multi), postprocess_pm (multi) </td>
   </tr>
   <tr>
    <td style="text-align:left;padding-left: 2em;" indentlevel="1"> cohortData </td>
@@ -1241,11 +1566,6 @@ Table \@ref(tab:eventObjects-NRV-summary) lists, for each object, the code that 
    <td style="text-align:left;"> map_generators (single) </td>
   </tr>
   <tr>
-   <td style="text-align:left;padding-left: 2em;" indentlevel="1"> studyAreaReporting </td>
-   <td style="text-align:left;">  </td>
-   <td style="text-align:left;"> map_generators (single), postprocess_lm (multi), postprocess_pm (multi) </td>
-  </tr>
-  <tr>
    <td style="text-align:left;padding-left: 2em;" indentlevel="1"> flammableMap </td>
    <td style="text-align:left;">  </td>
    <td style="text-align:left;"> save_single (single) </td>
@@ -1257,70 +1577,61 @@ Table \@ref(tab:eventObjects-NRV-summary) lists, for each object, the code that 
   </tr>
 </tbody>
 <tfoot><tr><td style="padding: 0; " colspan="100%">
-<sup></sup> Not shown, off with the default parameters: .warnStabilityWindow(), postprocess_lw, postprocess_bc, postprocess_on, postprocess_st, postprocess_cc, postprocess_stability, postprocess_autocorr, annual_series, animation. Not shown, touching no object in the metadata: .inputObjects, init: .checkNrvWindow(), init: .checkEnvelopeStyle(), init: .checkCohortDataFormat(), init: .nrvYears(), init: .checkPostprocessEvents(), postprocess.</td></tr></tfoot>
+<sup></sup> Not shown, off with the default parameters: .warnStabilityWindow(), postprocess_lw, postprocess_bc, postprocess_on, postprocess_st, postprocess_cc, postprocess_stability, postprocess_autocorr, annual_series, animation. Not shown, touching no object in the metadata: .inputObjects, init: .checkNrvWindow(), init: .checkEnvelopeStyle(), init: .checkCohortDataFormat(), init: .nrvYears(), init: .checkPostprocessEvents(), postprocess. Not traced to any code (e.g. reached indirectly): reportingWeights.</td></tr></tfoot>
 </table>
 
 ### One figure per event
 
-
-#### .noTreeSpecies() {-}
+#### .noTreeSpecies()
 
 init event, step 1 of 5
 
-![](figures/NRV_summary_io_init_.noTreeSpecies.png){width=100%}
+<img src="figures/NRV_summary_io_init_.noTreeSpecies.png" style="width:100.0%" />
 
+#### InitMulti()
 
+mode = "multi": init event, step 7 of 8
 
-#### InitMulti() {-}
+<img src="figures/NRV_summary_io_init_InitMulti.png" style="width:100.0%" />
 
-mode = "multi": init event, step 7 of 7
+#### fireSenseInitMulti()
 
-![](figures/NRV_summary_io_init_InitMulti.png){width=100%}
+mode = "multi": init event, step 8 of 8
 
+<img src="figures/NRV_summary_io_init_fireSenseInitMulti.png" style="width:100.0%" />
 
-
-#### init (own code) {-}
+#### init (own code)
 
 the init event's own code, outside the functions it calls
 
-![](figures/NRV_summary_io_init_own.png){width=100%}
+<img src="figures/NRV_summary_io_init_own.png" style="width:100.0%" />
 
-
-
-#### map\_generators {-}
+#### map_generators
 
 mode = "single": once, at start and at times set in the code
 
-![](figures/NRV_summary_io_map_generators.png){width=100%}
+<img src="figures/NRV_summary_io_map_generators.png" style="width:100.0%" />
 
-
-
-#### save\_single {-}
+#### save_single
 
 mode = "single": once, at start and at times set in the code
 
-![](figures/NRV_summary_io_save_single.png){width=100%}
+<img src="figures/NRV_summary_io_save_single.png" style="width:100.0%" />
 
-
-
-#### plot {-}
+#### plot
 
 mode = "multi": once, at end
 
-![](figures/NRV_summary_io_plot.png){width=100%}
+<img src="figures/NRV_summary_io_plot.png" style="width:100.0%" />
 
-
-
-#### postprocess\_lm {-}
+#### postprocess_lm
 
 mode = "multi": once, at end
 
-![](figures/NRV_summary_io_postprocess_lm.png){width=100%}
+<img src="figures/NRV_summary_io_postprocess_lm.png" style="width:100.0%" />
 
-
-
-#### postprocess\_pm {-}
+#### postprocess_pm
 
 mode = "multi": once, at end
 
-![](figures/NRV_summary_io_postprocess_pm.png){width=100%}
+<img src="figures/NRV_summary_io_postprocess_pm.png" style="width:100.0%" />
