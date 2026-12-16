@@ -69,9 +69,12 @@ fireSenseForestMetrics <- function(sim) {
   invisible(sim)
 }
 
-## The title of a forest metric (`forest_<metric>`): forest edge density's, else the metric's name.
+## The title of a forest metric (`forest_<metric>`): forest edge density's or interior forest's, else the metric's name.
+## Interior forest (`forest_cpland`, from lsm_c_cpland): forest more than one cell from non-forest and from the unit's
+## boundary, as a share of the unit.
 .fsForestMetricLabel <- function(metric) {
-  ifelse(metric == "forest_ed", "Forest edge density (m/ha)", metric)
+  labels <- c(forest_ed = "Forest edge density (m/ha)", forest_cpland = "Interior forest (% of area)")
+  ifelse(metric %in% names(labels), labels[metric], metric)
 }
 
 ## Forest / non-forest maps (`<outRoot>/<rep>/forestMap_year<YYYY>.tif`, the `<rep>/<prefix>_year<YYYY>`
@@ -97,11 +100,11 @@ fireSenseForestMetrics <- function(sim) {
 ## `forest_<metric>` (`forest_ed`, forest edge density): the class-1 rows of each metric of `raw`, a list of
 ## nrvtools::nrv_metrics_landscape()'s tables. landscapemetrics returns no class-1 row for a map x polygon
 ## without forest, so a polygon that has cells but no forest gets 0 for the metrics that are 0 without the
-## class (edge density, class area, edge length); a missing row would drop its test from
+## class (edge density, class area, edge length, core area share); a missing row would drop its test from
 ## lm_nrvComparison.csv. A polygon with no cells has no rows at all.
 .fsForestClassRows <- function(raw) {
   key <- c("rep", "time", "poly")
-  zeroWithoutClass <- c("ed", "ca", "te")
+  zeroWithoutClass <- c("ed", "ca", "te", "cpland")
   lapply(raw, function(d) {
     forest <- d[d$class %in% 1, , drop = FALSE]
     if (nrow(d) && d$metric[1L] %in% zeroWithoutClass) {

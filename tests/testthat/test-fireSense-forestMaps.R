@@ -147,3 +147,37 @@ test_that("forest edge density has its title", {
   expect_identical(moduleFn(".fsForestMetricLabel", new.env())(c("forest_ed", "forest_ca")),
                    c("Forest edge density (m/ha)", "forest_ca"))
 })
+
+## landscapeMetricFuns = "lsm_c_cpland": interior forest, the share of the unit that is forest more than one cell from
+## non-forest and from the unit's boundary (landscapemetrics' core area, edge depth 1)
+test_that("lsm_c_cpland on the forest maps gives interior forest as a share of the unit", {
+  root <- withr::local_tempdir()
+  build <- moduleFn(".fsBuildForestMaps", new.env())
+  sq <- sf::st_sf(Name = "A", geometry = sf::st_sfc(
+    sf::st_polygon(list(rbind(c(0, 0), c(60, 0), c(60, 60), c(0, 60), c(0, 0)))), crs = 32611))
+  interior <- function(m, rep) {
+    f <- file.path(root, rep, "standAgeMap_year0000.tif")
+    dir.create(dirname(f), showWarnings = FALSE)
+    terra::writeRaster(terra::rast(m, crs = "EPSG:32611", extent = terra::ext(0, 60, 0, 60)), f)
+    fnf <- build(f, file.path(root, "pp", rep), 20, sq)
+    raw <- nrvtools::nrv_metrics_landscape(sq, "Name", fnf, funList = list("lsm_c_cpland"))
+    moduleFn(".fsForestClassRows", new.env())(raw)[[1]]
+  }
+  ## 6 x 6 cells, the left four columns forest: interior is rows 2-5 of columns 2-3, 8 of 36 cells
+  m <- matrix(100, 6, 6); m[, 5:6] <- 10
+  out <- interior(m, "rep01")
+  expect_identical(out$metric, "forest_cpland")
+  expect_equal(out$value, 100 * 8 / 36)
+  ## all forest: only the unit's outer ring is edge, 16 of 36 cells interior
+  expect_equal(interior(matrix(100, 6, 6), "rep02")$value, 100 * 16 / 36)
+  ## no forest: 0, not a missing row
+  out0 <- interior(matrix(10, 6, 6), "rep03")
+  expect_equal(out0$value, 0)
+  expect_identical(out0$metric, "forest_cpland")
+})
+
+test_that("interior forest is named on the figures", {
+  lab <- moduleFn(".fsForestMetricLabel", new.env())
+  expect_identical(lab(c("forest_cpland", "forest_ed", "forest_te")),
+                   c("Interior forest (% of area)", "Forest edge density (m/ha)", "forest_te"))
+})
